@@ -32,6 +32,39 @@ de momentos es el de Bishop. En círculos, Spencer y Bishop suelen diferir
 menos del 1 %, así que el círculo crítico se busca con Bishop y en él se
 calcula Spencer. Con $\phi = 0$ el FS no depende de $\theta$.
 
+#### Sobrecarga
+
+La sobrecarga actúa en la corona: uniforme en toda la corona, en una franja (zapata
+corrida, vía, acopio) o las dos. La parte que cae sobre cada dovela se suma a su
+peso W. En suelos con fricción también aumenta la resistencia, así que una
+franja puede no cambiar el círculo crítico si este no la alcanza.
+
+#### Sismo (análisis seudoestático)
+
+En cada dovela actúa una fuerza horizontal $E = k_h W$ hacia afuera del talud, a
+una altura e sobre la base: el suelo a media altura de la dovela y la sobrecarga
+en la superficie. El momento actuante dividido por R pasa a ser
+
+$$\sum \left[W\sin\alpha + k_h W\left(\cos\alpha - \frac{e}{R}\right)\right]$$
+
+En Fellenius y Spencer la normal baja a $W\cos\alpha - k_h W\sin\alpha$; en Bishop
+sale del equilibrio vertical y no cambia. Con sismo, el talud infinito en arena seca da
+
+$$FS = \frac{(\cos\beta - k_h\sin\beta)\tan\phi}{\sin\beta + k_h\cos\beta}$$
+
+El coeficiente es $k_h = K_{ST}$, una fracción de $a_{max}$ (NSR-10 H.5.2.5). Valores
+mínimos de $K_{ST}/a_{max}$ de la Tabla H.5.2-1:
+
+| Material | Análisis de amplificación | Mínimo |
+|---|---|---|
+| Suelos, enrocados y roca muy fracturada (RQD < 50 %) | Ninguno | 0.80 |
+| Macizos rocosos (RQD > 50 %) | Ninguno | 1.00 |
+| Todos | Unidimensional en dos columnas, promediado | 0.67 |
+| Todos | Bidimensional | 0.50 |
+
+La condición estática y la seudoestática tienen FS mínimos distintos: cada una va
+en su propia **etapa**.
+
 #### Búsqueda del círculo crítico
 
 Malla de centros sobre el talud, refinada dos veces alrededor del mejor
@@ -50,8 +83,11 @@ menor FS.
 
 - Nivel freático horizontal a la altura del pie o más abajo (no se modela el
   flujo dentro del talud).
-- Sin sobrecargas ni sismo por ahora.
+- El sismo no incluye coeficiente vertical ni el exceso de presión de poros. En
+  arenas sueltas saturadas se revisa aparte la licuación.
+- La sobrecarga solo actúa en la corona, no en la cara ni en el pie.
 - Validado contra el número de estabilidad de Taylor ($\phi = 0$) y contra el
-  talud infinito en arena seca.
+  talud infinito en arena seca, estático y con sismo. Con $\phi = 0$, sismo y
+  sobrecargas, contra la integración directa de los momentos.
 
 Referencia: Das, capítulo de estabilidad de taludes.

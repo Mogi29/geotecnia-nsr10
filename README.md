@@ -35,7 +35,7 @@ La interfaz web reúne los módulos en un menú lateral y trae una ayuda en tres
 | Tiempo de consolidación | Tv(U) y U(Tv) (serie exacta); curva S(t) con cv y Hdr de cada estrato compresible (drenaje simple o doble) | Terzaghi |
 | Coeficientes de empuje | Reposo (Jaky, con OCR), Rankine (relleno horizontal e inclinado), Coulomb, Mononobe-Okabe | Das, presión lateral de tierras |
 | Diagrama de empuje | Rankine activo o pasivo sobre el perfil, con cohesión, nivel freático y sobrecarga; empuje total y brazo | Das, presión lateral de tierras |
-| Estabilidad de taludes | Dovelas con Fellenius, Bishop simplificado y Spencer (equilibrio completo, θ de las fuerzas entre dovelas), arco exacto en la base, presión de poros; búsqueda del círculo crítico en malla refinada (círculos de pie, de cara y de base) | Das, estabilidad de taludes |
+| Estabilidad de taludes | Dovelas con Fellenius, Bishop simplificado y Spencer (equilibrio completo, θ de las fuerzas entre dovelas), arco exacto en la base, presión de poros, sobrecargas en la corona (uniforme y en franja) y sismo seudoestático (kh); búsqueda del círculo crítico en malla refinada (círculos de pie, de cara y de base) | Das, estabilidad de taludes |
 | Muros: empuje | Rankine sobre el trasdós virtual (voladizo) o Coulomb sobre la cara trasera (gravedad), con relleno inclinado, sobrecarga uniforme y sobrecarga en franja (elasticidad, Jarquio); incremento sísmico de Mononobe-Okabe a 0.6H e inercia del muro | Das, muros de contención; NSR-10 H.6.8 y H.5.2.5 |
 | Muros: estabilidad | Volcamiento (MR/Mo y e/B), deslizamiento sin empuje pasivo, presiones de contacto (trapecio o triángulo) y capacidad portante con carga excéntrica e inclinada (B' = B − 2e) | NSR-10 Tabla H.6.9-1, H.6.7 y Tabla H.4.7-1 |
 | Muros en voladizo: diseño | Pantalla, puntera y talón a flexión y cortante con 1.2D + 1.6H + 1.6L y 0.9D + 1.0E + 1.6H; acero horizontal de la pantalla y de repartición de la base | NSR-10 B.2.4, C.14.1.2, C.14.3, C.7.12 |
@@ -241,6 +241,8 @@ r = buscar_circulo_critico(talud, metodo="bishop")
 r["FS"], r["circulo"]          # factor de seguridad y círculo crítico (xc, yc, R)
 ```
 
+`Talud` recibe también `kh` (sismo seudoestático), `q` (sobrecarga uniforme en la corona) y `franja` (una `SobrecargaFranja` de `empujes`, con la distancia medida desde el borde de la corona).
+
 ### Muros de contención
 
 El origen está en la punta de la puntera y los momentos se toman respecto a ese punto. Con `kh > 0` se verifica también la condición sísmica, con los factores de seguridad de la Tabla H.6.9-1.
@@ -407,6 +409,8 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Coulomb φ = 30°, δ = 20° / Mononobe-Okabe φ = 30°, kh = 0.2 | Ka = 0.2973 / KAE = 0.4733 | Cálculo manual |
 | Talud en arcilla φ = 0, círculo crítico, β = 90° / 60° | m = c/(F γ H) = 0.261 / 0.191 (diferencia < 1 %) | Número de estabilidad de Taylor (1937) |
 | Talud en arena seca φ = 30°, β = 26.57° | FS = 1.1545 (talud infinito: 1.1547) | tan φ / tan β |
+| Talud en arena seca φ = 35°, β = 26.57°, kh = 0.15 | FS = 0.996 (talud infinito seudoestático, diferencia < 1 %) | (cos β − kh sen β) tan φ / (sen β + kh cos β) |
+| Círculo fijo con φ = 0, kh = 0.2, sobrecarga uniforme y en franja | Fellenius, Bishop y Spencer = FS exacto por integración de momentos | Integración independiente |
 | Círculo fijo con φ = 0 | FS de las dovelas = FS exacto por integración del área | Integración independiente |
 | Muro en voladizo con relleno inclinado 10° (Ka = 0.3532 del libro) | ΣV = 470.7 kN/m, ΣMR = 1130.0 kN·m/m, FS volcamiento 2.95, deslizamiento con pasivo 2.70, e = 0.411 m, FS capacidad portante 2.98 | Das, *Principles of Foundation Engineering* (SI), ejemplo 8.1 |
 | Muro de gravedad con Coulomb (θ = 15°, δ = 2φ/3) | Ka = 0.4023, ΣV = 360.8 kN/m, FS volcamiento 2.67, deslizamiento 1.37 sin pasivo y 2.84 con pasivo, e = 0.483 m | Das, ejemplo 8.2 |
@@ -508,6 +512,7 @@ utilidades_app.py        tabla de estratos, colores y tablas de resultados comun
 - Los asentamientos solo se calculan con `perfil=`: inmediato si los estratos de la zona de influencia tienen `E`, y por consolidación si hay estratos con `Cc`. Se usa la presión de servicio q = P/(B·L) + γ_prom·Df y se verifican contra `Opciones(asentamiento_max=...)` si se da. No hay asentamiento diferencial entre zapatas.
 - **Todavía no se verifican** la transferencia de fuerzas en la base de la columna (C.15.8) ni las solicitaciones sísmicas o de vigas de amarre.
 - **Muros:** relleno drenado (sin presión de agua, H.6.5 pide drenes y filtros), estratos horizontales bajo la base y empuje activo. El deslizamiento se verifica sin el empuje pasivo (H.6.7 b); el FS con pasivo solo se informa. La sobrecarga sobre el talón no se cuenta como estabilizante. En el muro de gravedad no se cuenta el suelo sobre la cara trasera. La estabilidad general del conjunto muro-terreno se revisa aparte, con el módulo de taludes. El diseño estructural da el refuerzo principal, pero todavía no las longitudes de desarrollo, los traslapos ni el despiece del muro.
+- **Taludes:** nivel freático horizontal a la altura del pie o más abajo; sobrecargas solo en la corona; sismo con kh, sin coeficiente vertical ni exceso de presión de poros.
 - **Pilotes:** capacidad a compresión; no se calcula la capacidad a tracción (H.4.4.1 la descarta si el pilote no se diseñó para ello). El plano neutro de la fricción negativa lo da el usuario, y en ese tramo se usa la misma fricción unitaria del fuste. En el asentamiento la carga se reparte entre punta y fuste en proporción a Qp y Qs (conservador para la punta). La carga lateral usa resortes lineales: con cargas grandes el suelo cerca de la superficie plastifica y el desplazamiento real es mayor.
 - **Grupos de pilotes:** grupos rectangulares de n1 × n2 pilotes iguales, con la misma separación en las dos direcciones, y dado rígido; el diseño estructural del pilote, y por eso la página, es solo para pilotes de concreto. La eficiencia se aplica al grupo completo, no a subgrupos. La carga de arrastre del grupo es n Qn (conservador). En suelos con fricción el bloque usa la fricción unitaria y la qp del pilote. El asentamiento elástico es el mayor de los métodos calculados y se suma al de consolidación. El dado se diseña con C.11.11 y C.15.5.4 (no con el modelo puntal-tensor del Apéndice C-A), con reacciones mayoradas solo de las cargas de la columna; no se revisan el punzonamiento combinado de dos pilotes cercanos ni la transferencia en la base de la columna (C.15.8). Del pilote se revisan los esfuerzos axiales y el refuerzo mínimo de C.15.11; la flexión por carga lateral (C.15.11.4) se diseña aparte.
 - **Licuación:** método simplificado con el SPT o el CPT para terreno plano (sin Kα); no calcula el asentamiento ni el corrimiento lateral después de la licuación, y no evalúa los suelos finos cohesivos, que la NSR-10 pide revisar con IP, wn y LL.
@@ -546,7 +551,8 @@ Módulos geotécnicos planeados, en orden:
 - [x] Estabilidad de taludes (Fellenius, Bishop simplificado, círculo crítico)
 - [x] Taludes en la app (círculo crítico dibujado)
 - [x] Muros de contención (usa empujes, capacidad portante y concreto reforzado)
-- [ ] Taludes: nivel freático inclinado, sobrecargas y sismo pseudoestático
+- [x] Taludes: sobrecargas en la corona y sismo seudoestático
+- [ ] Taludes: nivel freático inclinado
 - [x] Capacidad de pilotes: punta, fricción, fricción negativa, asentamiento y carga lateral
 - [x] Grupos de pilotes: eficiencia, falla en bloque, reparto de cargas en el dado y asentamiento del grupo
 - [x] Diseño estructural del pilote y del dado

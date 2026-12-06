@@ -37,7 +37,7 @@ MODULOS = [
      "ancla y momento máximo con el diagrama de presión neta.", True),
     ("taludes", "Taludes", "Estabilidad", "taludes",
      "Bishop simplificado, Spencer y Fellenius con búsqueda del círculo crítico en un perfil de estratos "
-     "con nivel freático.", True),
+     "con nivel freático, sobrecargas y sismo.", True),
     ("licuacion", "Licuación", "Estabilidad", "licuacion",
      "Factor de seguridad contra la licuación en cada ensayo SPT (Youd et al., 2001), con la "
      "corrección por finos, la magnitud y el tamizado de la NSR-10.", True),

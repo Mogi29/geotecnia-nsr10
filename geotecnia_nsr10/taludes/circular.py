@@ -31,8 +31,21 @@ la base l = b / cos alpha, presión de poros u):
   ecuación de fuerzas puede no tener solución, así que se devuelve ese FS.
 Con phi = 0 los tres métodos coinciden.
 
+Sobrecarga en la corona (uniforme q, en franja o las dos): la parte que cae
+sobre la dovela se suma a W.
+
+Sismo seudoestático: fuerza horizontal E = kh W hacia afuera del talud, a una
+altura e sobre la base (el suelo a media altura de la dovela y la sobrecarga
+en la superficie). En las ecuaciones anteriores:
+- el momento actuante W sen a pasa a ser W sen a + E (cos a - e / R);
+- la normal W cos a pasa a ser W cos a - E sen a (Fellenius y Spencer; en
+  Bishop sale del equilibrio vertical y no cambia);
+- en Spencer, la componente tangencial W sen a pasa a ser W sen a + E cos a, y
+  el equilibrio de momentos es suma [Q cos(a - theta) + E e / R] = 0.
+
 Limitaciones: nivel freático horizontal a la altura del pie o más abajo
-(no hay red de flujo dentro del talud), sin cargas externas ni sismo.
+(no hay red de flujo dentro del talud); sin coeficiente sísmico vertical ni
+exceso de presión de poros por el sismo.
 
 Referencia: Das, "Fundamentos de ingeniería geotécnica", capítulo de
 estabilidad de taludes. Unidades: m, kN/m3, kPa, grados; fuerzas por metro.
@@ -43,6 +56,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from ..empujes import SobrecargaFranja
 from ..suelo import PerfilSuelo
 
 
@@ -51,8 +65,13 @@ class Talud:
     H: float
     beta: float  # grados
     perfil: PerfilSuelo
+    kh: float = 0.0  # coeficiente sísmico horizontal
+    q: float = 0.0  # sobrecarga uniforme en toda la corona [kPa]
+    franja: SobrecargaFranja | None = None  # su distancia se mide desde el borde de la corona
 
     def __post_init__(self):
+        if not 0 <= self.kh < 1 or self.q < 0:
+            raise ValueError("kh debe estar entre 0 y 1 y la sobrecarga no puede ser negativa")
         if self.H <= 0 or not 0 < self.beta <= 90:
             raise ValueError("H debe ser positiva y beta estar entre 0 y 90 grados")
         if self.perfil.profundidad_total <= self.H + 1e-9:
@@ -79,6 +98,14 @@ class Talud:
         if x >= self.x_corona:
             return self.H
         return x * math.tan(math.radians(self.beta))
+
+    def carga_corona(self, x1: float, x2: float) -> float:
+        """Sobrecarga total [kN/m] entre las abscisas x1 y x2."""
+        total = self.q * max(x2 - max(x1, self.x_corona), 0.0)
+        if self.franja is not None:
+            borde = self.x_corona + self.franja.distancia
+            total += self.franja.q * max(min(x2, borde + self.franja.ancho) - max(x1, borde), 0.0)
+        return total
 
     def profundidad(self, y: float) -> float:
         """Profundidad bajo la corona de un punto de elevación y."""
@@ -134,12 +161,16 @@ def _limites(talud: Talud, c: Circulo, muestras: int = 400) -> tuple[float, floa
 
 
 def dovelas(talud: Talud, c: Circulo, n: int = 40) -> list[dict]:
-    """Divide la masa deslizante en n dovelas de igual ancho."""
+    """Divide la masa deslizante en n dovelas de igual ancho. W incluye la
+    sobrecarga, E es la fuerza sísmica y "mueve" el momento actuante sobre R."""
     lim = _limites(talud, c)
     if lim is None:
         raise ValueError("El círculo no corta el talud")
     xa, xb = lim
     p = talud.perfil
+    # en el punto más bajo del arco y no por dovela: así no depende de n
+    if talud.profundidad(c.base(min(max(c.xc, xa), xb))) > p.profundidad_total + 1e-9:
+        raise ValueError("El círculo pasa por debajo del perfil de suelo")
     b = (xb - xa) / n
     filas = []
     for i in range(n):
@@ -148,16 +179,19 @@ def dovelas(talud: Talud, c: Circulo, n: int = 40) -> list[dict]:
         if ys - yb <= 0:
             continue
         z_top, z_base = talud.profundidad(ys), talud.profundidad(yb)
-        if z_base > p.profundidad_total + 1e-9:
-            raise ValueError("El círculo pasa por debajo del perfil de suelo")
-        W = (p.esfuerzo_total(z_base) - p.esfuerzo_total(z_top)) * b
+        h = ys - yb
+        W_suelo = (p.esfuerzo_total(z_base) - p.esfuerzo_total(z_top)) * b
+        Q = talud.carga_corona(xm - b / 2, xm + b / 2)
+        W, E = W_suelo + Q, talud.kh * (W_suelo + Q)
         alpha = math.asin(max(-1.0, min(1.0, (xm - c.xc) / c.R)))
+        mueve = (W * math.sin(alpha) + E * math.cos(alpha)
+                 - talud.kh * (W_suelo * h / 2 + Q * h) / c.R)
         # longitud exacta del tramo de arco (b / cos alpha la subestima en las
         # dovelas muy inclinadas)
         s1 = math.asin(max(-1.0, min(1.0, (xm - b / 2 - c.xc) / c.R)))
         s2 = math.asin(max(-1.0, min(1.0, (xm + b / 2 - c.xc) / c.R)))
         e = p.estrato_en(z_base)
-        filas.append({"x": xm, "b": b, "h": ys - yb, "W": W, "alpha": alpha,
+        filas.append({"x": xm, "b": b, "h": h, "W": W, "E": E, "mueve": mueve, "alpha": alpha,
                       "l": c.R * (s2 - s1), "u": p.presion_poros(z_base),
                       "c": e.c, "phi": e.phi})
     return filas
@@ -168,9 +202,9 @@ def fs_fellenius(talud: Talud, c: Circulo, n: int = 40) -> float:
     resiste = mueve = 0.0
     for d in filas:
         t = math.tan(math.radians(d["phi"]))
-        N_ef = max(d["W"] * math.cos(d["alpha"]) - d["u"] * d["l"], 0.0)
+        N_ef = max(d["W"] * math.cos(d["alpha"]) - d["E"] * math.sin(d["alpha"]) - d["u"] * d["l"], 0.0)
         resiste += d["c"] * d["l"] + N_ef * t
-        mueve += d["W"] * math.sin(d["alpha"])
+        mueve += d["mueve"]
     if mueve <= 0:
         return math.inf
     return resiste / mueve
@@ -178,7 +212,7 @@ def fs_fellenius(talud: Talud, c: Circulo, n: int = 40) -> float:
 
 def fs_bishop(talud: Talud, c: Circulo, n: int = 40, tol: float = 1e-6) -> float:
     filas = dovelas(talud, c, n)
-    mueve = sum(d["W"] * math.sin(d["alpha"]) for d in filas)
+    mueve = sum(d["mueve"] for d in filas)
     if mueve <= 0:
         return math.inf
     FS = fs_fellenius(talud, c, n)
@@ -214,9 +248,12 @@ def _fs_spencer_theta(filas: list[dict], theta: float, FS: float, momentos: bool
             if a < 0 and m < 0.2:
                 m = 0.2  # mismo límite que en Bishop para las dovelas del pie
             brazo = math.cos(a - theta) if momentos else 1.0
-            N_ef = max(d["W"] * math.cos(a) - d["u"] * d["l"], 0.0)
+            N_ef = max(d["W"] * math.cos(a) - d["E"] * math.sin(a) - d["u"] * d["l"], 0.0)
+            T = d["W"] * math.sin(a) + d["E"] * math.cos(a)
             resiste += (d["c"] * d["l"] + N_ef * t) * brazo / m
-            mueve += d["W"] * math.sin(a) * brazo / m
+            mueve += T * brazo / m
+            if momentos:
+                mueve -= T - d["mueve"]  # E e / R: E no pasa por la base de la dovela
         if mueve <= 0:
             return math.inf
         nuevo = resiste / mueve
@@ -230,7 +267,7 @@ def spencer(talud: Talud, c: Circulo, n: int = 40) -> dict:
     """Método de Spencer: {"FS", "theta" [grados], "FS_momentos_0"} donde
     FS_momentos_0 es el FS de momentos con theta = 0 (theta es None con phi = 0)."""
     filas = dovelas(talud, c, n)
-    if sum(d["W"] * math.sin(d["alpha"]) for d in filas) <= 0:
+    if sum(d["mueve"] for d in filas) <= 0:
         return {"FS": math.inf, "theta": 0.0, "FS_momentos_0": math.inf}
     FS0 = fs_fellenius(talud, c, n)
     if all(d["phi"] == 0 for d in filas):
@@ -271,8 +308,8 @@ def buscar_circulo_critico(talud: Talud, metodo: str = "bishop", divisiones: int
     """Búsqueda en malla del círculo de menor FS.
 
     Centros en una malla sobre el talud (x entre -1.0 H y x_corona + 0.5 H,
-    y entre 0.5 H y 3.0 H); los centros bajos generan círculos que salen por
-    la cara del talud. Para cada centro se prueban círculos que pasan
+    y entre 0.5 H y 6.0 H; con sismo o sobrecarga los centros críticos suben);
+    los centros bajos generan círculos que salen por la cara del talud. Para cada centro se prueban círculos que pasan
     por el pie y por puntos bajo el pie (hasta la base del perfil), y la
     malla se refina dos veces alrededor del mejor centro.
 
@@ -302,7 +339,7 @@ def buscar_circulo_critico(talud: Talud, metodo: str = "bishop", divisiones: int
         return mejor
 
     x_min, x_max = -1.0 * H, xcor + 0.5 * H
-    y_min, y_max = 0.5 * H, 3.0 * H
+    y_min, y_max = 0.5 * H, 6.0 * H
     mejor = None
     for _ in range(3):
         for i in range(divisiones + 1):

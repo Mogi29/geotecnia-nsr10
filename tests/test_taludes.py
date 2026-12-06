@@ -119,3 +119,85 @@ def test_spencer():
     b = buscar_circulo_critico(t, "bishop")
     s = buscar_circulo_critico(t, "spencer")
     assert s["circulo"] == b["circulo"] and s["FS"] == pytest.approx(fs_spencer(t, b["circulo"]))
+
+
+def test_phi_cero_con_sismo_y_sobrecargas_coincide_con_integracion_exacta():
+    # FS = c (arco) R / M, con M integrado aparte: peso, sobrecargas e inercia
+    # kh de cada elemento con su propio brazo respecto al centro
+    from geotecnia_nsr10.empujes import SobrecargaFranja
+    from geotecnia_nsr10.taludes import fs_spencer
+    kh, q, franja = 0.2, 15.0, SobrecargaFranja(40.0, 2.0, 1.0)
+    t = Talud(10, 60, PerfilSuelo([Estrato(30, 18, c=50)]), kh, q, franja)
+    c = Circulo(1.0, 14.0, math.hypot(1.0, 14.0))
+    filas = dovelas(t, c, 200)
+    xa = filas[0]["x"] - filas[0]["b"] / 2
+    xb = filas[-1]["x"] + filas[-1]["b"] / 2
+    N, M = 20000, 0.0
+    dx = (xb - xa) / N
+    for i in range(N):
+        x = xa + (i + 0.5) * dx
+        ys, yb = t.superficie(x), c.base(x)
+        W = 18 * (ys - yb) * dx
+        Q = ((q if x > t.x_corona else 0) + (40 if 1 < x - t.x_corona < 3 else 0)) * dx
+        M += (W + Q) * (x - c.xc) + kh * (W * (c.yc - (ys + yb) / 2) + Q * (c.yc - ys))
+    arco = c.R * (math.asin((xb - c.xc) / c.R) - math.asin((xa - c.xc) / c.R))
+    exacto = 50 * arco * c.R / M
+    for fs in (fs_fellenius, fs_bishop, fs_spencer):
+        assert fs(t, c, 200) == pytest.approx(exacto, rel=1e-3)
+    # la sobrecarga total no depende de cómo corten las dovelas los bordes
+    assert t.carga_corona(-5, t.x_corona + 10) == pytest.approx(15 * 10 + 40 * 2)
+    assert t.carga_corona(-5, t.x_corona) == 0
+
+
+def test_arena_seca_con_sismo_tiende_al_talud_infinito():
+    # talud infinito seudoestático: FS = (cos b - kh sen b) tan(phi) / (sen b + kh cos b)
+    kh, b = 0.15, math.atan(0.5)
+    t = Talud(10, math.degrees(b), PerfilSuelo([Estrato(30, 18, phi=35)]), kh)
+    infinito = ((math.cos(b) - kh * math.sin(b)) * math.tan(math.radians(35))
+                / (math.sin(b) + kh * math.cos(b)))
+    for metodo in ("bishop", "spencer"):
+        assert buscar_circulo_critico(t, metodo)["FS"] == pytest.approx(infinito, rel=0.01)
+
+
+def test_spencer_con_sismo_y_sobrecarga():
+    from geotecnia_nsr10.taludes import spencer
+    t = Talud(10, 45, PerfilSuelo([Estrato(20, 18, c=25, phi=30)]), kh=0.15, q=20)
+    c = Circulo(-3.0, 16.5, math.hypot(-3.0, 16.5))
+    r = spencer(t, c)
+    # con theta = 0 el equilibrio de momentos de Spencer sigue siendo el de Bishop
+    assert r["FS_momentos_0"] == pytest.approx(fs_bishop(t, c), rel=1e-6)
+    # en la solución: suma Q = 0 y suma [Q cos(a - theta) + E e / R] = 0
+    th, F = math.radians(r["theta"]), r["FS"]
+    fuerzas = momentos = escala = 0.0
+    for d in dovelas(t, c):
+        a, tg = d["alpha"], math.tan(math.radians(30))
+        N = d["W"] * math.cos(a) - d["E"] * math.sin(a)
+        T = d["W"] * math.sin(a) + d["E"] * math.cos(a)
+        Q = (25 * d["l"] + N * tg - F * T) / (F * (math.cos(a - th) + math.sin(a - th) * tg / F))
+        carga = t.carga_corona(d["x"] - d["b"] / 2, d["x"] + d["b"] / 2)
+        Ee = 0.15 * ((d["W"] - carga) * d["h"] / 2 + carga * d["h"])
+        fuerzas += Q
+        momentos += Q * math.cos(a - th) + Ee / c.R
+        escala += abs(Q)
+    assert abs(fuerzas) / escala < 1e-5 and abs(momentos) / escala < 1e-5
+
+
+def test_errores_de_sismo_y_sobrecarga():
+    perfil = PerfilSuelo([Estrato(30, 18, c=50)])
+    for datos in ({"kh": -0.1}, {"kh": 1.0}, {"q": -5}):
+        with pytest.raises(ValueError, match="kh"):
+            Talud(10, 45, perfil, **datos)
+
+
+def test_circulo_critico_que_roza_el_fondo_del_perfil():
+    # antes la búsqueda (30 dovelas) aceptaba un círculo que el cálculo final (40) rechazaba
+    t = Talud(10, 30, PerfilSuelo([Estrato(20, 18, c=50)]), kh=0.15)
+    r = buscar_circulo_critico(t)
+    assert r["circulo"].yc - r["circulo"].R >= -10 - 1e-9
+
+
+def test_busqueda_con_centros_altos():
+    # talud tendido con sismo y sobrecarga: el centro crítico está a más de 4 H
+    # (con la malla hasta 3 H daba 0.962; hasta 10 H, 0.952)
+    t = Talud(10, 20, PerfilSuelo([Estrato(30, 18, c=10, phi=25)]), kh=0.3, q=50)
+    assert buscar_circulo_critico(t)["FS"] == pytest.approx(0.952, abs=0.002)

@@ -2,8 +2,8 @@
 búsqueda del círculo crítico.
 
 Marco de cuadros y etapas (flujo_app.py): la geometría y los suelos son
-comunes; el nivel freático es de cada etapa, para comparar, por ejemplo, el
-talud seco y con agua."""
+comunes; el nivel freático, la sobrecarga y el sismo son de cada etapa, para
+comparar, por ejemplo, la condición estática y la seudoestática."""
 
 import math
 
@@ -14,6 +14,7 @@ import streamlit as st
 
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
+from geotecnia_nsr10.empujes import SobrecargaFranja
 from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.taludes import Circulo, Talud, buscar_circulo_critico, fs_bishop, fs_fellenius
 from utilidades_app import COLORES_ESTRATOS, config_estratos, estratos_desde_tabla, mostrar_tabla
@@ -32,6 +33,8 @@ CUADROS = [
     Cuadro("geometria", "Geometría", ":material/landslide:", 1),
     Cuadro("perfil", "Perfil y suelos", ":material/layers:", 2),
     Cuadro("agua", "Agua", ":material/water_drop:", 3),
+    Cuadro("sobrecarga", "Sobrecarga", ":material/download:", 3),
+    Cuadro("sismo", "Sismo", ":material/earthquake:", 3),
     Cuadro("analisis", "Análisis", ":material/bar_chart:", 4),
 ]
 CONFIGURACION = [
@@ -40,15 +43,20 @@ CONFIGURACION = [
         "help": "Bishop simplificado cumple el equilibrio vertical de cada dovela; Spencer cumple el equilibrio "
                 "completo (fuerzas y momentos) con fuerzas entre dovelas inclinadas theta, y el círculo crítico "
                 "se busca con Bishop; Fellenius ignora las fuerzas entre dovelas y suele ser conservador."}, (list(METODOS),)),
-    Opcion("fs_min", "FS mínimo requerido", st.number_input, {
+    Opcion("fs_min", "FS mínimo estático", st.number_input, {
         "min_value": 1.0, "max_value": 3.0, "step": 0.05,
-        "help": "NSR-10 Tabla H.2.4-1 (diseño): 1.50 en condición estática con agua subterránea normal y "
-                "1.05 en condición seudoestática."}),
+        "help": "NSR-10 Tabla H.2.4-1 (diseño): 1.50 en condición estática con agua subterránea normal."}),
+    Opcion("fs_min_sismo", "FS mínimo seudoestático", st.number_input, {
+        "min_value": 1.0, "max_value": 3.0, "step": 0.05,
+        "help": "NSR-10 Tabla H.2.4-1 (diseño): 1.05 con el coeficiente sísmico de diseño. Se usa en las etapas "
+                "con sismo."}),
 ]
 
 f = Flujo("taludes", CUADROS,
-          comun={"metodo": "bishop", "fs_min": 1.5, "H": 8.0, "beta": 26.57, "estratos": ESTRATOS_INICIALES},
-          etapa={"hay_nf": True, "nf": 10.0})
+          comun={"metodo": "bishop", "fs_min": 1.5, "fs_min_sismo": 1.05, "H": 8.0, "beta": 26.57,
+                 "estratos": ESTRATOS_INICIALES},
+          etapa={"hay_nf": True, "nf": 10.0, "q": 0.0, "qf": 0.0, "af": 2.0, "bf": 1.0,
+                 "sismo": False, "amax": 0.25, "relacion": 0.80})
 
 # ---------------------------------------------------------------------------
 # Cuadros de entrada
@@ -90,42 +98,76 @@ with f.cuadro:
                           "abajo: no representa el flujo dentro del talud.")
         f.nota_etapa("nf")
 
+    elif f.activo == "sobrecarga":
+        encabezado("Sobrecarga", "taludes")
+        f.widget(st.number_input, "q", "Sobrecarga q [kPa]", min_value=0.0, max_value=500.0, step=1.0,
+                 help="Carga uniforme sobre toda la corona (tráfico, acopios). Se suma al peso de las dovelas.")
+        st.markdown("**Sobrecarga en franja**")
+        c1, c2, c3 = st.columns(3)
+        f.widget(c1.number_input, "qf", "q de la franja [kPa]", min_value=0.0, max_value=500.0, step=5.0,
+                 help="Carga en una franja paralela al talud (zapata corrida, vía, acopio). Cero si no hay.")
+        f.widget(c2.number_input, "af", "Ancho [m]", min_value=0.1, max_value=100.0, step=0.5,
+                 help="Ancho de la franja, perpendicular al talud.")
+        f.widget(c3.number_input, "bf", "Distancia al borde [m]", min_value=0.0, max_value=100.0, step=0.5,
+                 help="Distancia del borde de la corona al borde cercano de la franja.")
+        f.nota_etapa("q")
+
+    elif f.activo == "sismo":
+        encabezado("Sismo", "taludes")
+        if f.widget(st.checkbox, "sismo", "Incluir sismo",
+                    help="Análisis seudoestático: fuerza horizontal kh W en cada dovela. La etapa se compara con "
+                         "el FS mínimo seudoestático."):
+            c1, c2 = st.columns(2)
+            amax = f.widget(c1.number_input, "amax", "a_max [g]", min_value=0.01, max_value=0.95, step=0.01,
+                            help="Aceleración máxima del terreno: la del espectro de diseño para periodo cero o "
+                                 "la de la microzonificación (NSR-10 H.5.2.5).")
+            relacion = f.widget(c2.number_input, "relacion", "k_h / a_max", min_value=0.5, max_value=1.0,
+                                step=0.05, help="K_ST / a_max, mínimos de la NSR-10 (Tabla H.5.2-1): 0.80 en suelos "
+                                                "y 1.00 en roca con RQD > 50 %, sin análisis de amplificación; 0.67 "
+                                                "y 0.50 con amplificación en una y dos dimensiones.")
+            st.metric("k_h", f"{amax * relacion:.3f}")
+        st.caption("La condición estática y la seudoestática se revisan en etapas separadas.")
+        f.nota_etapa("sismo")
+
 
 # ---------------------------------------------------------------------------
 # Cálculo
 # ---------------------------------------------------------------------------
+def crear_talud(tabla, H, beta, nf, kh, q, franja) -> Talud:
+    return Talud(H, beta, PerfilSuelo(estratos_desde_tabla(tabla), nivel_freatico=nf), kh, q,
+                 SobrecargaFranja(*franja) if franja else None)
+
+
 @st.cache_data(show_spinner="Buscando el círculo crítico...")
-def analizar(tabla: pd.DataFrame, H: float, beta: float, nf, metodo: str) -> dict:
-    perfil = PerfilSuelo(estratos_desde_tabla(tabla), nivel_freatico=nf)
-    talud = Talud(H, beta, perfil)
+def analizar(tabla: pd.DataFrame, H: float, beta: float, nf, metodo: str, kh: float, q: float,
+             franja: tuple | None) -> dict:
+    talud = crear_talud(tabla, H, beta, nf, kh, q, franja)
     r = buscar_circulo_critico(talud, metodo)
     c = r["circulo"]
     return {"FS": r["FS"], "xc": c.xc, "yc": c.yc, "R": c.R, "limites": r["limites"],
             "FS_bishop": fs_bishop(talud, c), "FS_fellenius": fs_fellenius(talud, c), "theta": r.get("theta")}
 
 
-def modelo(i: int | None = None):
-    """Talud de la etapa i (la activa si es None). Lanza ValueError si los datos no sirven."""
+def datos_talud(i: int | None = None) -> dict:
+    """Datos de la etapa i (la activa si es None) para crear_talud."""
     d = f.datos(i)
-    nf = d.nf if d.hay_nf else None
-    perfil = PerfilSuelo(estratos_desde_tabla(d.estratos), nivel_freatico=nf)
-    talud = Talud(d.H, d.beta, perfil)
-    if perfil.profundidad_total <= d.H:
-        raise ValueError(f"El perfil llega a {perfil.profundidad_total:.1f} m: debe ser más profundo que la "
-                         f"altura del talud (H = {d.H:g} m).")
-    return talud, nf
+    return {"tabla": d.estratos, "H": d.H, "beta": d.beta, "nf": d.nf if d.hay_nf else None,
+            "kh": d.amax * d.relacion if d.sismo else 0.0, "q": d.q,
+            "franja": (d.qf, d.af, d.bf) if d.qf > 0 else None}
 
 
 def resultado(i: int | None = None) -> dict:
-    d = f.datos(i)
-    _, nf = modelo(i)
-    return analizar(d.estratos, d.H, d.beta, nf, d.metodo)
+    return analizar(metodo=f.datos(i).metodo, **datos_talud(i))
+
+
+def fs_requerido(d) -> float:
+    return d.fs_min_sismo if d.sismo else d.fs_min
 
 
 # el círculo crítico solo se busca en el cuadro de análisis (la búsqueda tarda unos segundos)
 r = error = None
 try:
-    talud, nf = modelo()
+    talud = crear_talud(**datos_talud())
     if f.activo == "analisis":
         r = resultado()
 except ValueError as e:
@@ -144,11 +186,13 @@ def dibujar(talud: Talud, r: dict | None):
         c, xa, xb = None, -0.5 * H, talud.x_corona + 0.5 * H
     x_izq = min(xa, 0.0) - 0.4 * H
     x_der = max(xb, talud.x_corona) + 0.4 * H
+    if talud.franja is not None:
+        x_der = max(x_der, talud.x_corona + talud.franja.distancia + talud.franja.ancho + 0.1 * H)
     y_fondo = -0.6 * H
     if c is not None:
         y_fondo = max(H - perfil.profundidad_total, min(c.base(x) for x in np.linspace(xa, xb, 50)) - 0.3 * H)
     y_fondo = max(y_fondo, H - perfil.profundidad_total)
-    y_tope = (max(c.yc, H) if c else H) + 0.15 * H
+    y_tope = (max(c.yc, H) if c else H) + 0.35 * H
     xs = np.linspace(x_izq, x_der, 400)
     sup = np.array([talud.superficie(x) for x in xs])
 
@@ -164,6 +208,16 @@ def dibujar(talud: Talud, r: dict | None):
                         color=COLORES_ESTRATOS[i % len(COLORES_ESTRATOS)], ec="0.5", lw=0.5,
                         label=f"{e.nombre or f'Estrato {i + 1}'} (c = {e.c:g}, phi = {e.phi:g}°)")
     ax.plot(xs, sup, color="0.2", lw=1.5)
+    cargas = [(talud.q, talud.x_corona, x_der)] if talud.q > 0 else []
+    if talud.franja is not None:
+        borde = talud.x_corona + talud.franja.distancia
+        cargas.append((talud.franja.q, borde, borde + talud.franja.ancho))
+    for k, (q, x1, x2) in enumerate(cargas):
+        y = H + 0.16 * H * k  # la franja va encima de la uniforme
+        for x in np.linspace(x1, x2, max(int((x2 - x1) / (0.15 * H)), 2)):
+            ax.annotate("", (x, y + 0.01 * H), (x, y + 0.13 * H),
+                        arrowprops={"arrowstyle": "->", "color": "tab:purple", "lw": 1})
+        ax.plot([x1, x2], [y + 0.13 * H] * 2, color="tab:purple", lw=1, label=f"Sobrecarga {q:g} kPa")
     if perfil.nivel_freatico is not None and H - perfil.nivel_freatico > y_fondo:
         ax.axhline(H - perfil.nivel_freatico, color="tab:blue", ls="--", lw=1, label="Nivel freático")
     if c is not None:
@@ -192,7 +246,8 @@ with f.dibujo:
         plt.close(fig)
     else:
         st.warning(f"No se puede dibujar el modelo: {error}")
-    st.caption(f"Etapa {f.etapa + 1} de {f.n_etapas}. Método: {METODOS[f.valor('metodo')]}.")
+    st.caption(f"Etapa {f.etapa + 1} de {f.n_etapas}. Método: {METODOS[f.valor('metodo')]}."
+               + (f" Sismo con k_h = {talud.kh:.3f}." if talud is not None and talud.kh > 0 else ""))
 
 
 # ---------------------------------------------------------------------------
@@ -206,31 +261,35 @@ if f.activo == "analisis":
             st.stop()
         d = f.datos()
         c = Circulo(r["xc"], r["yc"], r["R"])
-        cumple = r["FS"] >= d.fs_min
+        fs_min = fs_requerido(d)
+        condicion = "seudoestática" if d.sismo else "estática"
+        cumple = r["FS"] >= fs_min
         k1, k2, k3, k4 = st.columns(4)
         k1.metric(f"FS ({METODOS[d.metodo]})", f"{r['FS']:.3f}",
                   None if r.get("theta") is None else f"theta = {r['theta']:.1f}°", delta_color="off")
-        k2.metric("Estado", "Cumple" if cumple else "No cumple", f"FS mínimo {d.fs_min:g}", delta_color="off")
+        k2.metric("Estado", "Cumple" if cumple else "No cumple", f"FS mínimo {fs_min:g}", delta_color="off")
         k3.metric("Bishop / Fellenius (mismo círculo)", f"{r['FS_bishop']:.3f} / {r['FS_fellenius']:.3f}")
         k4.metric("Radio del círculo R [m]", f"{c.R:.2f}", f"centro ({c.xc:.2f}, {c.yc:.2f})",
                   delta_color="off", delta_arrow="off")
         if cumple:
-            st.success(f"FS = {r['FS']:.3f} >= {d.fs_min:g}: el talud cumple en la etapa {f.etapa + 1}.")
+            st.success(f"FS = {r['FS']:.3f} >= {fs_min:g}: el talud cumple en la etapa {f.etapa + 1} (condición {condicion}).")
         else:
-            st.error(f"FS = {r['FS']:.3f} < {d.fs_min:g}: el talud no cumple en la etapa {f.etapa + 1}.")
+            st.error(f"FS = {r['FS']:.3f} < {fs_min:g}: el talud no cumple en la etapa {f.etapa + 1} (condición {condicion}).")
         st.caption("Nivel freático horizontal. Búsqueda en malla de centros refinada, con círculos de pie, de "
-                   "cara y de base. Sin sobrecargas ni sismo.")
+                   "cara y de base.")
 
         if f.n_etapas > 1:
             encabezado("Comparación de etapas", "taludes", nivel="markdown")
             filas = []
             for i in range(f.n_etapas):
                 di = f.datos(i)
-                fila = {"Etapa": i + 1, "NF [m]": di.nf if di.hay_nf else None}
+                fila = {"Etapa": i + 1, "NF [m]": di.nf if di.hay_nf else None, "q [kPa]": di.q,
+                        "q franja [kPa]": di.qf, "k_h": di.amax * di.relacion if di.sismo else 0.0,
+                        "FS mínimo": fs_requerido(di)}
                 try:
                     ri = resultado(i)
-                    fila.update({"FS": ri["FS"], "Estado": "Cumple" if ri["FS"] >= di.fs_min else "No cumple"})
+                    fila.update({"FS": ri["FS"], "Estado": "Cumple" if ri["FS"] >= fs_requerido(di) else "No cumple"})
                 except ValueError as e:
                     fila["Estado"] = str(e)
                 filas.append(fila)
-            mostrar_tabla(filas, {"FS": 3})
+            mostrar_tabla(filas, {"FS": 3, "k_h": 3})
