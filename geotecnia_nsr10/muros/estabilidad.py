@@ -55,11 +55,14 @@ from ..empujes import SobrecargaFranja, ka_coulomb, ka_rankine, kae_mononobe_oka
 from ..superficiales.capacidad import capacidad_franja_inclinada
 from .geometria import MuroGravedad, MuroVoladizo, Seccion
 
-# NSR-10 Tabla H.6.9-1 (deslizamiento, volcamiento, excentricidad) y
+# NSR-10 Tabla H.6.9-1 (deslizamiento, volcamiento, excentricidad y estabilidad
+# general permanente, que calcula muros.general) y
 # Tabla H.4.7-1 (capacidad portante: CM + CV normal y con sismo seudoestático)
 LIMITES_NSR10 = {
-    "estático": {"deslizamiento": 1.60, "volcamiento": 3.00, "excentricidad": 1 / 6, "portante": 3.0},
-    "sismo": {"deslizamiento": 1.05, "volcamiento": 2.00, "excentricidad": 1 / 4, "portante": 1.5},
+    "estático": {"deslizamiento": 1.60, "volcamiento": 3.00, "excentricidad": 1 / 6, "portante": 3.0,
+                 "general": 1.50},
+    "sismo": {"deslizamiento": 1.05, "volcamiento": 2.00, "excentricidad": 1 / 4, "portante": 1.5,
+              "general": 1.05},
 }
 D_MINIMO_NSR10 = 1.0  # H.6.7 (a): desplante mínimo bajo el terreno frente al muro [m]
 

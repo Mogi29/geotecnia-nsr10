@@ -43,6 +43,11 @@ en la superficie). En las ecuaciones anteriores:
 - en Spencer, la componente tangencial W sen a pasa a ser W sen a + E cos a, y
   el equilibrio de momentos es suma [Q cos(a - theta) + E e / R] = 0.
 
+Las funciones de dovelas y de búsqueda sirven para cualquier terreno que tenga
+los métodos de Talud (superficie, columna, suelo, carga_corona, fondo, quiebres,
+region_centros y puntos_de_paso); muros.general los usa para la estabilidad
+general del conjunto muro-terreno.
+
 Limitaciones: nivel freático horizontal a la altura del pie o más abajo
 (no hay red de flujo dentro del talud); sin coeficiente sísmico vertical ni
 exceso de presión de poros por el sismo.
@@ -111,6 +116,36 @@ class Talud:
         """Profundidad bajo la corona de un punto de elevación y."""
         return self.H - y
 
+    @property
+    def fondo(self) -> float:
+        """Elevación más baja a la que puede llegar una superficie de falla."""
+        return self.H - self.perfil.profundidad_total
+
+    @property
+    def quiebres(self) -> tuple[float, ...]:
+        """Abscisas donde cambia la pendiente del terreno."""
+        return 0.0, self.x_corona
+
+    def columna(self, x: float, y: float) -> tuple[float, float]:
+        """Peso por unidad de ancho [kPa] de la columna de suelo sobre (x, y) y
+        altura de su centro sobre y [m]."""
+        ys, p = self.superficie(x), self.perfil
+        return p.esfuerzo_total(self.profundidad(y)) - p.esfuerzo_total(self.profundidad(ys)), (ys - y) / 2
+
+    def suelo(self, x: float, y: float) -> tuple[float, float, float]:
+        """(c, phi, u) en el punto (x, y)."""
+        z = self.profundidad(y)
+        e = self.perfil.estrato_en(z)
+        return e.c, e.phi, self.perfil.presion_poros(z)
+
+    def region_centros(self) -> tuple[float, float, float, float]:
+        """(x_min, x_max, y_min, y_max) de la malla inicial de centros."""
+        return -1.0 * self.H, self.x_corona + 0.5 * self.H, 0.5 * self.H, 6.0 * self.H
+
+    def puntos_de_paso(self) -> list[tuple[float, float]]:
+        """Puntos por los que se hacen pasar los círculos de cada centro."""
+        return [(0.0, -d * self.H) for d in (0.0, 0.1, 0.25, 0.5, 0.75, 1.0) if -d * self.H >= self.fondo + 1e-6]
+
 
 @dataclass(frozen=True)
 class Circulo:
@@ -123,15 +158,17 @@ class Circulo:
         return self.yc - math.sqrt(max(self.R ** 2 - (x - self.xc) ** 2, 0.0))
 
 
-def _limites(talud: Talud, c: Circulo, muestras: int = 400) -> tuple[float, float] | None:
+def _limites(talud: Talud, c: Circulo, muestras: int = 100) -> tuple[float, float] | None:
     """Abscisas de los extremos de la superficie de falla: el tramo continuo
     del arco bajo el terreno que sale por el lado de la corona. Si el arco
     toca el terreno en el pie (círculo de pie con el punto más bajo a la
-    izquierda del pie), la superficie termina ahí. None si no corta."""
+    izquierda del pie), la superficie termina ahí. None si no corta.
+    Entre dos quiebres el terreno es recto y el arco convexo, así que cada tramo
+    tiene una sola zona bajo el terreno y no hace falta un muestreo fino."""
     tol = 1e-6
     x0, x1 = c.xc - c.R, c.xc + c.R
     xs = sorted({x0 + (x1 - x0) * i / muestras for i in range(muestras + 1)}
-                | {x for x in (0.0, talud.x_corona) if x0 < x < x1})
+                | {x for x in talud.quiebres if x0 < x < x1})
 
     def adentro(x):
         return talud.superficie(x) - c.base(x) > tol
@@ -167,9 +204,8 @@ def dovelas(talud: Talud, c: Circulo, n: int = 40) -> list[dict]:
     if lim is None:
         raise ValueError("El círculo no corta el talud")
     xa, xb = lim
-    p = talud.perfil
     # en el punto más bajo del arco y no por dovela: así no depende de n
-    if talud.profundidad(c.base(min(max(c.xc, xa), xb))) > p.profundidad_total + 1e-9:
+    if c.base(min(max(c.xc, xa), xb)) < talud.fondo - 1e-9:
         raise ValueError("El círculo pasa por debajo del perfil de suelo")
     b = (xb - xa) / n
     filas = []
@@ -178,27 +214,29 @@ def dovelas(talud: Talud, c: Circulo, n: int = 40) -> list[dict]:
         ys, yb = talud.superficie(xm), c.base(xm)
         if ys - yb <= 0:
             continue
-        z_top, z_base = talud.profundidad(ys), talud.profundidad(yb)
         h = ys - yb
-        W_suelo = (p.esfuerzo_total(z_base) - p.esfuerzo_total(z_top)) * b
+        w, e = talud.columna(xm, yb)
+        W_suelo = w * b
         Q = talud.carga_corona(xm - b / 2, xm + b / 2)
         W, E = W_suelo + Q, talud.kh * (W_suelo + Q)
         alpha = math.asin(max(-1.0, min(1.0, (xm - c.xc) / c.R)))
         mueve = (W * math.sin(alpha) + E * math.cos(alpha)
-                 - talud.kh * (W_suelo * h / 2 + Q * h) / c.R)
+                 - talud.kh * (W_suelo * e + Q * h) / c.R)
         # longitud exacta del tramo de arco (b / cos alpha la subestima en las
         # dovelas muy inclinadas)
         s1 = math.asin(max(-1.0, min(1.0, (xm - b / 2 - c.xc) / c.R)))
         s2 = math.asin(max(-1.0, min(1.0, (xm + b / 2 - c.xc) / c.R)))
-        e = p.estrato_en(z_base)
+        c_, phi, u = talud.suelo(xm, yb)
         filas.append({"x": xm, "b": b, "h": h, "W": W, "E": E, "mueve": mueve, "alpha": alpha,
-                      "l": c.R * (s2 - s1), "u": p.presion_poros(z_base),
-                      "c": e.c, "phi": e.phi})
+                      "l": c.R * (s2 - s1), "u": u, "c": c_, "phi": phi})
     return filas
 
 
 def fs_fellenius(talud: Talud, c: Circulo, n: int = 40) -> float:
-    filas = dovelas(talud, c, n)
+    return _fellenius(dovelas(talud, c, n))
+
+
+def _fellenius(filas: list[dict]) -> float:
     resiste = mueve = 0.0
     for d in filas:
         t = math.tan(math.radians(d["phi"]))
@@ -215,7 +253,7 @@ def fs_bishop(talud: Talud, c: Circulo, n: int = 40, tol: float = 1e-6) -> float
     mueve = sum(d["mueve"] for d in filas)
     if mueve <= 0:
         return math.inf
-    FS = fs_fellenius(talud, c, n)
+    FS = _fellenius(filas)
     for _ in range(100):
         resiste = 0.0
         for d in filas:
@@ -269,7 +307,7 @@ def spencer(talud: Talud, c: Circulo, n: int = 40) -> dict:
     filas = dovelas(talud, c, n)
     if sum(d["mueve"] for d in filas) <= 0:
         return {"FS": math.inf, "theta": 0.0, "FS_momentos_0": math.inf}
-    FS0 = fs_fellenius(talud, c, n)
+    FS0 = _fellenius(filas)
     if all(d["phi"] == 0 for d in filas):
         return {"FS": FS0, "theta": None, "FS_momentos_0": FS0}
 
@@ -304,7 +342,7 @@ def fs_spencer(talud: Talud, c: Circulo, n: int = 40) -> float:
 
 
 def buscar_circulo_critico(talud: Talud, metodo: str = "bishop", divisiones: int = 15,
-                           n: int = 30) -> dict:
+                           n: int = 30, n_final: int = 40) -> dict:
     """Búsqueda en malla del círculo de menor FS.
 
     Centros en una malla sobre el talud (x entre -1.0 H y x_corona + 0.5 H,
@@ -320,15 +358,12 @@ def buscar_circulo_critico(talud: Talud, metodo: str = "bishop", divisiones: int
     funcion = {"bishop": fs_bishop, "fellenius": fs_fellenius, "spencer": fs_bishop}.get(metodo)
     if funcion is None:
         raise ValueError("metodo debe ser 'bishop', 'fellenius' o 'spencer'")
-    H, xcor = talud.H, talud.x_corona
-    fondo = talud.perfil.profundidad_total - H  # profundidad disponible bajo el pie
-    profundidades = [d for d in (0.0, 0.1 * H, 0.25 * H, 0.5 * H, 0.75 * H, 1.0 * H)
-                     if d <= fondo - 1e-6]
+    puntos = talud.puntos_de_paso()
 
     def evaluar(xc, yc):
         mejor = None
-        for d in profundidades:
-            R = math.hypot(xc, yc + d)
+        for x, y in puntos:
+            R = math.hypot(xc - x, yc - y)
             circ = Circulo(xc, yc, R)
             try:
                 fs = funcion(talud, circ, n)
@@ -338,8 +373,8 @@ def buscar_circulo_critico(talud: Talud, metodo: str = "bishop", divisiones: int
                 mejor = (fs, circ)
         return mejor
 
-    x_min, x_max = -1.0 * H, xcor + 0.5 * H
-    y_min, y_max = 0.5 * H, 6.0 * H
+    x_min, x_max, y_min, y_max = talud.region_centros()
+    y_piso = y_min / 2
     mejor = None
     for _ in range(3):
         for i in range(divisiones + 1):
@@ -355,11 +390,11 @@ def buscar_circulo_critico(talud: Talud, metodo: str = "bishop", divisiones: int
         dx, dy = (x_max - x_min) / divisiones, (y_max - y_min) / divisiones
         c = mejor[1]
         x_min, x_max = c.xc - 2 * dx, c.xc + 2 * dx
-        y_min, y_max = max(c.yc - 2 * dy, 0.25 * H), c.yc + 2 * dy
-    # FS final con el número de dovelas por defecto (la búsqueda usa n por velocidad)
+        y_min, y_max = max(c.yc - 2 * dy, y_piso), c.yc + 2 * dy
+    # el FS final usa más dovelas que la búsqueda
     circ = mejor[1]
     if metodo == "spencer":
-        sp = spencer(talud, circ)
+        sp = spencer(talud, circ, n_final)
         return {"FS": sp["FS"], "theta": sp["theta"], "circulo": circ, "metodo": metodo,
                 "limites": _limites(talud, circ)}
-    return {"FS": funcion(talud, circ), "circulo": circ, "metodo": metodo, "limites": _limites(talud, circ)}
+    return {"FS": funcion(talud, circ, n_final), "circulo": circ, "metodo": metodo, "limites": _limites(talud, circ)}

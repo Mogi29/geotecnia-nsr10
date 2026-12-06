@@ -66,12 +66,24 @@ se cuenta (conservador).
 | Volcamiento: momento resistente / actuante | 3.00 | 2.00 |
 | Volcamiento: excentricidad e/B | 1/6 | 1/4 |
 | Capacidad portante (Tabla H.4.7-1) | 3.0 | 1.5 |
+| Estabilidad general, obra permanente | 1.50 | 1.05 |
 
-Deslizamiento y volcamiento: Tabla H.6.9-1. Además, la base debe desplantarse
+Deslizamiento, volcamiento y estabilidad general: Tabla H.6.9-1. Además, la base debe desplantarse
 al menos 1 m bajo el terreno frente al muro (H.6.7 a) y el muro debe tener
 filtros y drenajes detrás (H.6.5); por eso el relleno se supone drenado, sin
-presión de agua. La estabilidad general del conjunto muro-terreno se revisa
-aparte, con el módulo de taludes.
+presión de agua.
+
+#### Estabilidad general
+
+El muro y el terreno pueden deslizar juntos sobre una superficie que pasa por
+debajo de la base. El cuadro **Estabilidad general** busca el círculo crítico con
+Bishop simplificado (la teoría está en el módulo de taludes), solo entre los
+círculos que no cortan el muro. Cada dovela pesa lo que atraviesa: concreto,
+relleno, fundación y sobrecarga. La resistencia es la del relleno detrás del
+muro y la de la fundación debajo y delante de él. Con sismo se agrega $k_h W$.
+
+El suelo de fundación se supone uniforme hasta una profundidad H bajo la base; si
+hay un estrato blando más abajo, el análisis necesita su propio modelo.
 
 #### Validación
 

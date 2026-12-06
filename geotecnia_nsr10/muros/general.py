@@ -1,0 +1,126 @@
+"""Estabilidad general del conjunto muro-terreno: círculos de falla que pasan
+por debajo del muro, con el método de dovelas de taludes.circular.
+
+El muro, el suelo sobre el talón y el terreno deslizan juntos hacia la
+puntera. Solo se aceptan círculos que no cortan el muro: bajo la base (x entre
+0 y B) el arco está en y <= 0. La resistencia en la base de cada dovela es la
+del suelo que toca: el relleno detrás del muro (y > 0) y el suelo de fundación
+debajo de la base y delante del muro. El peso de cada columna suma el concreto,
+el relleno y la fundación que atraviesa; el sismo es la fuerza kh W.
+
+El suelo de fundación se supone uniforme y sin fondo: los círculos se prueban
+hasta una profundidad H bajo la base.
+
+FS mínimo de la NSR-10 (Tabla H.6.9-1, estabilidad general permanente): 1.50
+estático y 1.05 con el sismo de diseño. Mismas coordenadas de muros.geometria.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from ..empujes import SobrecargaFranja
+from ..taludes import buscar_circulo_critico
+from .estabilidad import Relleno, SueloFundacion, plano_empuje
+
+
+def _cuerda(poligono, x: float) -> tuple[float, float] | None:
+    """(y inferior, y superior) de un polígono convexo en la vertical x."""
+    ys = []
+    for (x1, y1), (x2, y2) in zip(poligono, poligono[1:] + poligono[:1]):
+        if x1 != x2 and min(x1, x2) <= x <= max(x1, x2):
+            ys.append(y1 + (y2 - y1) * (x - x1) / (x2 - x1))
+    return (min(ys), max(ys)) if ys else None
+
+
+@dataclass
+class ConjuntoMuro:
+    """Terreno con el muro adentro, con la interfaz de taludes.Talud."""
+
+    muro: object
+    relleno: Relleno
+    fundacion: SueloFundacion
+    kh: float = 0.0
+    q: float = 0.0
+    franja: SobrecargaFranja | None = None
+
+    fondo = -math.inf
+
+    def __post_init__(self):
+        if not 0 <= self.kh < 1 or self.q < 0:
+            raise ValueError("kh debe estar entre 0 y 1 y la sobrecarga no puede ser negativa")
+        if self.fundacion.D >= self.muro.H:
+            raise ValueError("El desplante debe ser menor que la altura del muro")
+        self._concreto = [(s.poligono, s.gamma) for s in self.muro.secciones_concreto()]
+
+    def _tramos(self, x: float) -> list[tuple[float, float, float]]:
+        """Materiales sobre y = 0 en la vertical x: (y inferior, y superior, gamma)."""
+        m, D = self.muro, self.fundacion.D
+        tramos = []
+        for poligono, gamma in self._concreto:
+            c = _cuerda(poligono, x)
+            if c and c[1] > c[0]:
+                tramos.append((*c, gamma))
+        techo = max((t[1] for t in tramos), default=0.0)
+        if x >= m.x_trasdos:
+            tramos.append((techo, m.H + (x - m.x_trasdos) * math.tan(math.radians(self.relleno.alpha)),
+                           self.relleno.gamma))
+        elif techo < D:
+            tramos.append((techo, D, self.fundacion.gamma))
+        return tramos
+
+    def superficie(self, x: float) -> float:
+        m = self.muro
+        if x < 0:
+            return self.fundacion.D
+        if x >= m.x_trasdos:
+            return m.H + (x - m.x_trasdos) * math.tan(math.radians(self.relleno.alpha))
+        return max(t[1] for t in self._tramos(x))
+
+    @property
+    def quiebres(self) -> tuple[float, ...]:
+        return 0.0, self.muro.x_trasdos, self.muro.B
+
+    def columna(self, x: float, y: float) -> tuple[float, float]:
+        if -1e-9 <= x <= self.muro.B + 1e-9 and y > 1e-9:
+            raise ValueError("El círculo corta el muro")
+        tramos = self._tramos(x) + ([(y, 0.0, self.fundacion.gamma)] if y < 0 else [])
+        W = M = 0.0
+        for y1, y2, gamma in tramos:
+            y1 = max(y1, y)
+            if y2 > y1:
+                W += gamma * (y2 - y1)
+                M += gamma * (y2 - y1) * ((y1 + y2) / 2 - y)
+        return W, M / W if W > 0 else 0.0
+
+    def suelo(self, x: float, y: float) -> tuple[float, float, float]:
+        if y > 0 and x > self.muro.B:
+            return 0.0, self.relleno.phi, 0.0
+        return self.fundacion.c, self.fundacion.phi, 0.0
+
+    def carga_corona(self, x1: float, x2: float) -> float:
+        total = self.q * max(x2 - max(x1, self.muro.x_trasdos), 0.0)
+        if self.franja is not None:
+            borde = plano_empuje(self.muro, self.relleno).x(self.muro.H) + self.franja.distancia
+            total += self.franja.q * max(min(x2, borde + self.franja.ancho) - max(x1, borde), 0.0)
+        return total
+
+    def region_centros(self) -> tuple[float, float, float, float]:
+        H = self.muro.H
+        return -1.5 * H, self.muro.B + 0.5 * H, 0.5 * H, 4.0 * H
+
+    def puntos_de_paso(self) -> list[tuple[float, float]]:
+        # los círculos críticos rozan el extremo del talón o de la puntera, o bajan más
+        H, B = self.muro.H, self.muro.B
+        return [(0.0, 0.0)] + [(B, -d * H) for d in (0.0, 0.1, 0.25, 0.5, 0.75, 1.0)]
+
+
+def estabilidad_general(muro, relleno: Relleno, fundacion: SueloFundacion, sobrecarga: float = 0.0,
+                        kh: float = 0.0, franja: SobrecargaFranja | None = None,
+                        metodo: str = "bishop") -> dict:
+    """Círculo crítico bajo el muro: lo que devuelve buscar_circulo_critico
+    ({"FS", "circulo", "metodo", "limites"}) más el "conjunto"."""
+    conjunto = ConjuntoMuro(muro, relleno, fundacion, kh, sobrecarga, franja)
+    # más dovelas que en un talud: el peso salta en las caras del muro
+    return {**buscar_circulo_critico(conjunto, metodo, n=40, n_final=200), "conjunto": conjunto}

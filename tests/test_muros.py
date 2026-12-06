@@ -138,7 +138,7 @@ def test_sismo_mononobe_okabe():
 
 def test_limites_nsr10_estaticos_y_aviso_de_desplante():
     assert LIMITES_NSR10["estático"] == {"deslizamiento": 1.6, "volcamiento": 3.0,
-                                         "excentricidad": pytest.approx(1 / 6), "portante": 3.0}
+                                         "excentricidad": pytest.approx(1 / 6), "portante": 3.0, "general": 1.5}
     r = analizar_muro(muro_simple(), Relleno(18, 30), SueloFundacion(18, 28, 10, D=0.8))
     assert any("H.6.7" in a for a in r.avisos)
 

@@ -16,7 +16,7 @@ from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.empujes import SobrecargaFranja
 from geotecnia_nsr10.muros import (LIMITES_NSR10, MaterialesMuro, MuroGravedad, MuroVoladizo, Relleno,
-                                   SueloFundacion, disenar_muro_voladizo, verificar_muro)
+                                   SueloFundacion, disenar_muro_voladizo, estabilidad_general, verificar_muro)
 from geotecnia_nsr10.muros.estabilidad import plano_empuje
 from utilidades_app import mostrar_tabla
 
@@ -25,7 +25,8 @@ encabezado("Muros de contención", "muros", nivel="title")
 TIPOS = {"voladizo": "En voladizo (concreto reforzado)", "gravedad": "De gravedad (concreto simple o ciclópeo)"}
 CONDICIONES = ("estático", "sismo")
 LIMITES = {"deslizamiento": ("Deslizamiento", 1.0, 3.0, 0.05), "volcamiento": ("Volcamiento", 1.0, 5.0, 0.1),
-           "excentricidad": ("e/B máximo", 0.05, 0.5, 0.01), "portante": ("Capacidad portante", 1.0, 5.0, 0.1)}
+           "excentricidad": ("e/B máximo", 0.05, 0.5, 0.01), "portante": ("Capacidad portante", 1.0, 5.0, 0.1),
+           "general": ("Estabilidad general", 1.0, 3.0, 0.05)}
 
 CUADROS = [
     Cuadro("proyecto", "Proyecto", ":material/description:", 0),
@@ -38,6 +39,7 @@ CUADROS = [
     Cuadro("sismo", "Sismo", ":material/earthquake:", 3),
     Cuadro("verificacion", "Verificación", ":material/fact_check:", 4),
     Cuadro("capacidad", "Capacidad portante", ":material/bar_chart:", 4),
+    Cuadro("general", "Estabilidad general", ":material/landslide:", 4),
     Cuadro("dimensionamiento", "Dimensionamiento", ":material/square_foot:", 4),
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
 ]
@@ -227,7 +229,40 @@ try:
 except ValueError as e:
     error = str(e)
 condiciones = [c for c in CONDICIONES if r and r[c] is not None]
-RESULTADOS = ("verificacion", "capacidad", "dimensionamiento", "memoria")
+RESULTADOS = ("verificacion", "capacidad", "general", "dimensionamiento", "memoria")
+
+
+@st.cache_data(show_spinner="Buscando el círculo crítico bajo el muro...")
+def _general(clave: str, _datos) -> dict:
+    return estabilidad_general(*_datos)
+
+
+def general(cond: str) -> dict:
+    """Estabilidad general en la condición dada ("estático" o "sismo")."""
+    datos = (muro, relleno, fundacion, q, kh if cond == "sismo" else 0.0, franja)
+    return _general(repr(datos), datos)
+
+
+def dibujar_circulo(g: dict):
+    t, c, (xa, xb) = g["conjunto"], g["circulo"], g["limites"]
+    H, m = t.muro.H, t.muro
+    xs = np.linspace(min(xa, 0) - 0.3 * H, max(xb, m.B) + 0.3 * H, 500)
+    y_fondo = c.yc - c.R - 0.2 * H
+    fig, ax = plt.subplots(figsize=(10, 4))
+    sup = np.array([t.superficie(x) for x in xs])
+    ax.fill_between(xs, y_fondo, np.minimum(sup, 0), color="#c2b280", lw=0)
+    ax.fill_between(xs, 0, sup, where=xs < m.x_trasdos, color="#c2b280", lw=0)
+    ax.fill_between(xs, 0, sup, where=xs >= m.x_trasdos, color="#d9c9a3", lw=0)
+    ax.add_patch(Polygon(m.contorno(), facecolor="0.75", edgecolor="0.2", lw=1.2, hatch="//"))
+    arco = np.linspace(xa, xb, 200)
+    ax.plot(arco, [c.base(x) for x in arco], color="tab:red", lw=2)
+    ax.plot([xa, c.xc, xb], [c.base(xa), c.yc, c.base(xb)], color="tab:red", lw=0.6, ls=":")
+    ax.plot(c.xc, c.yc, "o", color="tab:red", ms=4)
+    ax.set_aspect("equal")
+    ax.set_xlabel("x [m]", fontsize=8)
+    ax.tick_params(labelsize=7)
+    fig.tight_layout(pad=0.3)
+    return fig
 
 
 def dibujar(muro, relleno, fundacion, q, res=None, figsize=(10, 3.6)):
@@ -401,6 +436,23 @@ if f.activo in RESULTADOS:
                     st.caption("Las presiones de contacto y la capacidad portante incluyen la sobrecarga sobre el "
                                "talón; las sumas de fuerzas y momentos no (no se cuenta como estabilizante).")
 
+        elif f.activo == "general":
+            encabezado(f"Estabilidad general de la etapa {f.etapa + 1}", "muros")
+            try:
+                for cond in condiciones:
+                    g = general(cond)
+                    c, minimo = g["circulo"], limites[cond]["general"]
+                    texto = (f"Condición {'sísmica' if cond == 'sismo' else 'estática'}: FS = {g['FS']:.2f}, mínimo "
+                             f"{minimo:.2f} (Tabla H.6.9-1). Centro ({c.xc:.2f}, {c.yc:.2f}) m, R = {c.R:.2f} m.")
+                    (st.success if g["FS"] >= minimo else st.error)(texto)
+                    fig = dibujar_circulo(g)
+                    st.pyplot(fig)
+                    plt.close(fig)
+            except ValueError as e:
+                st.error(f"No se pudo calcular la estabilidad general: {e}")
+            st.caption("Bishop simplificado con círculos que pasan bajo la base. El suelo de fundación se supone "
+                       "uniforme hasta una profundidad H bajo la base.")
+
         elif f.activo == "dimensionamiento":
             encabezado("Diseño estructural", "muros_diseno")
             if f.valor("tipo") != "voladizo":
@@ -441,6 +493,17 @@ if f.activo in RESULTADOS:
         else:
             encabezado(f"Memoria de cálculo de la etapa {f.etapa + 1}", "muros")
             memorias = [r[c].resumen() for c in condiciones]
+            try:
+                for c in condiciones:
+                    g = general(c)
+                    minimo, ci = limites[c]["general"], g["circulo"]
+                    memorias.append(
+                        f"ESTABILIDAD GENERAL - condición {c} (Bishop, círculos bajo la base)\n"
+                        f"Centro ({ci.xc:.2f}, {ci.yc:.2f}) m, R = {ci.R:.2f} m\n"
+                        f"FS = {g['FS']:.3f} >= {minimo:.2f}  {'cumple' if g['FS'] >= minimo else 'NO CUMPLE'}"
+                        "  (Tabla H.6.9-1)")
+            except ValueError as e:
+                memorias.append(f"Estabilidad general: {e}")
             if f.valor("tipo") == "voladizo":
                 dd = f.datos()
                 try:
