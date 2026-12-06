@@ -201,3 +201,46 @@ def test_busqueda_con_centros_altos():
     # (con la malla hasta 3 H daba 0.962; hasta 10 H, 0.952)
     t = Talud(10, 20, PerfilSuelo([Estrato(30, 18, c=10, phi=25)]), kh=0.3, q=50)
     assert buscar_circulo_critico(t)["FS"] == pytest.approx(0.952, abs=0.002)
+
+
+def test_linea_piezometrica():
+    estratos = [Estrato(4, 17, gamma_sat=19, c=5, phi=28), Estrato(26, 18, gamma_sat=20, c=10, phi=25)]
+    # una línea horizontal a la altura del pie es el nivel freático a H
+    c = Circulo(2.0, 16.0, math.hypot(2.0, 16.0 + 3.0))
+    nf = Talud(10, 30, PerfilSuelo(estratos, nivel_freatico=10))
+    linea = Talud(10, 30, PerfilSuelo(estratos), piezometrica=((0, 0), (20, 0)))
+    assert fs_bishop(linea, c) == pytest.approx(fs_bishop(nf, c), rel=1e-12)
+    # columna a mano en x = 20 (corona), agua en y = 4 (z = 6): 4 m de 17, 2 de 18, resto saturado
+    t = Talud(10, 30, PerfilSuelo(estratos), piezometrica=((0, 0), (20, 4)))
+    assert t.columna(20.0, 1.0)[0] == pytest.approx(17 * 4 + 18 * 2 + 20 * 3)
+    assert t.suelo(20.0, 1.0)[2] == pytest.approx(9.81 * 3)
+    assert t.suelo(10.0, 1.0)[2] == pytest.approx(9.81 * 1)
+    assert t.nivel_agua(-5) == 0 and t.nivel_agua(50) == 4
+    # una línea por encima del terreno se recorta en la superficie
+    assert Talud(10, 30, PerfilSuelo(estratos), piezometrica=((0, 20),)).nivel_agua(5) == pytest.approx(
+        5 * math.tan(math.radians(30)))
+    assert fs_bishop(t, c) < fs_bishop(nf, c)
+    with pytest.raises(ValueError, match="no los dos"):
+        Talud(10, 30, PerfilSuelo(estratos, nivel_freatico=10), piezometrica=((0, 0),))
+    with pytest.raises(ValueError, match="izquierda a derecha"):
+        Talud(10, 30, PerfilSuelo(estratos), piezometrica=((5, 0), (0, 0)))
+
+
+def test_probabilidad_de_falla_con_phi_cero():
+    # con phi = 0 el FS es proporcional a c, así que también es lognormal y
+    # pf = Phi(-ln(FS mediano) / zeta), con zeta^2 = ln(1 + cov^2)
+    from statistics import NormalDist
+
+    from geotecnia_nsr10.taludes import probabilidad_falla
+    t = talud_arcilla(60)
+    c = Circulo(1.0, 14.0, math.hypot(1.0, 14.0))
+    r = probabilidad_falla(t, cov_c=0.30, cov_phi=0, n=4000, circulo=c)
+    FS = fs_bishop(t, c)
+    z2 = math.log(1 + 0.3 ** 2)
+    exacta = NormalDist().cdf(-(math.log(FS) - z2 / 2) / math.sqrt(z2))
+    assert abs(r["pf"] - exacta) < 3 * math.sqrt(exacta * (1 - exacta) / 4000)
+    assert r["media"] == pytest.approx(FS, rel=0.02)
+    assert r["desviacion"] == pytest.approx(0.3 * FS, rel=0.05)
+    assert probabilidad_falla(t, 0.3, 0, 4000, c)["pf"] == r["pf"]  # semilla fija
+    with pytest.raises(ValueError):
+        probabilidad_falla(t, cov_c=0, cov_phi=0)

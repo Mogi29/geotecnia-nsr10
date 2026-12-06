@@ -127,10 +127,12 @@ class PerfilSuelo:
                 return e
         return self.estratos[-1]
 
-    def esfuerzo_total(self, z: float) -> float:
-        """Esfuerzo vertical total sigma_v [kPa] a la profundidad z."""
+    def esfuerzo_total(self, z: float, nf: Optional[float] = None) -> float:
+        """Esfuerzo vertical total sigma_v [kPa] a la profundidad z. nf permite
+        usar otro nivel freático (por ejemplo, uno que cambia con la abscisa)."""
         self._validar(z)
-        nf = self.nivel_freatico if self.nivel_freatico is not None else float("inf")
+        if nf is None:
+            nf = self.nivel_freatico if self.nivel_freatico is not None else float("inf")
         sigma = 0.0
         for i, e in enumerate(self.estratos):
             arriba, abajo = self._techos[i], min(self._techos[i + 1], z)

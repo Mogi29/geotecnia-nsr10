@@ -16,7 +16,8 @@ from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.empujes import SobrecargaFranja
 from geotecnia_nsr10.suelo import PerfilSuelo
-from geotecnia_nsr10.taludes import Circulo, Talud, buscar_circulo_critico, fs_bishop, fs_fellenius
+from geotecnia_nsr10.taludes import (Circulo, Talud, buscar_circulo_critico, fs_bishop, fs_fellenius,
+                                     probabilidad_falla)
 from utilidades_app import COLORES_ESTRATOS, config_estratos, estratos_desde_tabla, mostrar_tabla
 
 encabezado("Estabilidad de taludes", "taludes", nivel="title")
@@ -25,6 +26,8 @@ ESTRATOS_INICIALES = pd.DataFrame([
     ["Arcilla limosa", 10.0, 18.0, 19.0, 20.0, 24.0],
     ["Arena densa", 10.0, 19.0, 20.0, 0.0, 34.0],
 ], columns=["Nombre", "Espesor [m]", "gamma [kN/m3]", "gamma_sat [kN/m3]", "c [kPa]", "phi [°]"])
+PIEZOMETRICA = pd.DataFrame([[0.0, 0.0], [16.0, 4.0], [30.0, 5.0]], columns=["x [m]", "y [m]"])
+AGUA = {"no": "Sin agua (profunda)", "horizontal": "Nivel freático horizontal", "linea": "Línea piezométrica"}
 METODOS = {"bishop": "Bishop simplificado", "spencer": "Spencer", "fellenius": "Fellenius"}
 
 CUADROS = [
@@ -36,6 +39,7 @@ CUADROS = [
     Cuadro("sobrecarga", "Sobrecarga", ":material/download:", 3),
     Cuadro("sismo", "Sismo", ":material/earthquake:", 3),
     Cuadro("analisis", "Análisis", ":material/bar_chart:", 4),
+    Cuadro("probabilidad", "Probabilidad de falla", ":material/casino:", 4),
 ]
 CONFIGURACION = [
     Opcion("metodo", "Método de análisis", st.selectbox, {
@@ -54,8 +58,8 @@ CONFIGURACION = [
 
 f = Flujo("taludes", CUADROS,
           comun={"metodo": "bishop", "fs_min": 1.5, "fs_min_sismo": 1.05, "H": 8.0, "beta": 26.57,
-                 "estratos": ESTRATOS_INICIALES},
-          etapa={"hay_nf": True, "nf": 10.0, "q": 0.0, "qf": 0.0, "af": 2.0, "bf": 1.0,
+                 "estratos": ESTRATOS_INICIALES, "cov_c": 0.30, "cov_phi": 0.10, "n_mc": 2000},
+          etapa={"agua": "horizontal", "nf": 10.0, "piezometrica": PIEZOMETRICA, "q": 0.0, "qf": 0.0, "af": 2.0, "bf": 1.0,
                  "sismo": False, "amax": 0.25, "relacion": 0.80})
 
 # ---------------------------------------------------------------------------
@@ -92,10 +96,15 @@ with f.cuadro:
 
     elif f.activo == "agua":
         encabezado("Agua", "perfil")
-        if f.widget(st.checkbox, "hay_nf", "Hay nivel freático", help="Si no se marca, se supone profundo."):
+        agua = f.widget(st.selectbox, "agua", "Agua subterránea", options=list(AGUA), format_func=AGUA.get)
+        if agua == "horizontal":
             f.widget(st.number_input, "nf", "Profundidad bajo la corona [m] (>= H)", min_value=0.0, step=0.5,
-                     help="Nivel freático horizontal. El modelo exige que esté a la altura del pie o más "
-                          "abajo: no representa el flujo dentro del talud.")
+                     help="Nivel freático horizontal, a la altura del pie o más abajo. Si sube dentro del talud, "
+                          "use la línea piezométrica.")
+        elif agua == "linea":
+            st.caption("Puntos de izquierda a derecha; el pie del talud está en (0, 0). Fuera de los extremos la "
+                       "línea sigue horizontal, y nunca pasa de la superficie del terreno.")
+            f.tabla("piezometrica", num_rows="dynamic", hide_index=True, width="stretch")
         f.nota_etapa("nf")
 
     elif f.activo == "sobrecarga":
@@ -133,15 +142,15 @@ with f.cuadro:
 # ---------------------------------------------------------------------------
 # Cálculo
 # ---------------------------------------------------------------------------
-def crear_talud(tabla, H, beta, nf, kh, q, franja) -> Talud:
+def crear_talud(tabla, H, beta, nf, kh, q, franja, linea) -> Talud:
     return Talud(H, beta, PerfilSuelo(estratos_desde_tabla(tabla), nivel_freatico=nf), kh, q,
-                 SobrecargaFranja(*franja) if franja else None)
+                 SobrecargaFranja(*franja) if franja else None, linea)
 
 
 @st.cache_data(show_spinner="Buscando el círculo crítico...")
 def analizar(tabla: pd.DataFrame, H: float, beta: float, nf, metodo: str, kh: float, q: float,
-             franja: tuple | None) -> dict:
-    talud = crear_talud(tabla, H, beta, nf, kh, q, franja)
+             franja: tuple | None, linea: tuple | None) -> dict:
+    talud = crear_talud(tabla, H, beta, nf, kh, q, franja, linea)
     r = buscar_circulo_critico(talud, metodo)
     c = r["circulo"]
     return {"FS": r["FS"], "xc": c.xc, "yc": c.yc, "R": c.R, "limites": r["limites"],
@@ -151,9 +160,18 @@ def analizar(tabla: pd.DataFrame, H: float, beta: float, nf, metodo: str, kh: fl
 def datos_talud(i: int | None = None) -> dict:
     """Datos de la etapa i (la activa si es None) para crear_talud."""
     d = f.datos(i)
-    return {"tabla": d.estratos, "H": d.H, "beta": d.beta, "nf": d.nf if d.hay_nf else None,
+    linea = None
+    if d.agua == "linea":
+        linea = tuple((float(x), float(y)) for x, y in d.piezometrica.dropna().to_numpy())
+    return {"tabla": d.estratos, "H": d.H, "beta": d.beta, "nf": d.nf if d.agua == "horizontal" else None, "linea": linea,
             "kh": d.amax * d.relacion if d.sismo else 0.0, "q": d.q,
             "franja": (d.qf, d.af, d.bf) if d.qf > 0 else None}
+
+
+@st.cache_data(show_spinner="Simulando...")
+def simular(datos: dict, circulo: tuple, cov_c: float, cov_phi: float, n: int) -> dict:
+    r = probabilidad_falla(crear_talud(**datos), cov_c, cov_phi, n, Circulo(*circulo))
+    return {k: v for k, v in r.items() if k != "circulo"}
 
 
 def resultado(i: int | None = None) -> dict:
@@ -168,7 +186,7 @@ def fs_requerido(d) -> float:
 r = error = None
 try:
     talud = crear_talud(**datos_talud())
-    if f.activo == "analisis":
+    if f.activo in ("analisis", "probabilidad"):
         r = resultado()
 except ValueError as e:
     talud, error = None, str(e)
@@ -218,8 +236,8 @@ def dibujar(talud: Talud, r: dict | None):
             ax.annotate("", (x, y + 0.01 * H), (x, y + 0.13 * H),
                         arrowprops={"arrowstyle": "->", "color": "tab:purple", "lw": 1})
         ax.plot([x1, x2], [y + 0.13 * H] * 2, color="tab:purple", lw=1, label=f"Sobrecarga {q:g} kPa")
-    if perfil.nivel_freatico is not None and H - perfil.nivel_freatico > y_fondo:
-        ax.axhline(H - perfil.nivel_freatico, color="tab:blue", ls="--", lw=1, label="Nivel freático")
+    if talud.nivel_agua(0.0) is not None:
+        ax.plot(xs, [talud.nivel_agua(x) for x in xs], color="tab:blue", ls="--", lw=1, label="Nivel freático")
     if c is not None:
         for x in np.linspace(xa, xb, 21):
             ax.plot([x, x], [c.base(x), talud.superficie(x)], color="tab:red", lw=0.4, alpha=0.6)
@@ -275,7 +293,7 @@ if f.activo == "analisis":
             st.success(f"FS = {r['FS']:.3f} >= {fs_min:g}: el talud cumple en la etapa {f.etapa + 1} (condición {condicion}).")
         else:
             st.error(f"FS = {r['FS']:.3f} < {fs_min:g}: el talud no cumple en la etapa {f.etapa + 1} (condición {condicion}).")
-        st.caption("Nivel freático horizontal. Búsqueda en malla de centros refinada, con círculos de pie, de "
+        st.caption("Búsqueda en malla de centros refinada, con círculos de pie, de "
                    "cara y de base.")
 
         if f.n_etapas > 1:
@@ -283,7 +301,7 @@ if f.activo == "analisis":
             filas = []
             for i in range(f.n_etapas):
                 di = f.datos(i)
-                fila = {"Etapa": i + 1, "NF [m]": di.nf if di.hay_nf else None, "q [kPa]": di.q,
+                fila = {"Etapa": i + 1, "Agua": AGUA[di.agua], "q [kPa]": di.q,
                         "q franja [kPa]": di.qf, "k_h": di.amax * di.relacion if di.sismo else 0.0,
                         "FS mínimo": fs_requerido(di)}
                 try:
@@ -293,3 +311,38 @@ if f.activo == "analisis":
                     fila["Estado"] = str(e)
                 filas.append(fila)
             mostrar_tabla(filas, {"FS": 3, "k_h": 3})
+
+elif f.activo == "probabilidad":
+    with f.cuadro:
+        encabezado(f"Probabilidad de falla de la etapa {f.etapa + 1}", "taludes")
+        if error is not None:
+            st.error(error)
+            st.stop()
+        c1, c2, c3 = st.columns(3)
+        cov_c = f.widget(c1.number_input, "cov_c", "Coeficiente de variación de c", min_value=0.0, max_value=1.0,
+                         step=0.05, help="Desviación estándar / media, igual en todos los estratos.")
+        cov_phi = f.widget(c2.number_input, "cov_phi", "Coeficiente de variación de phi", min_value=0.0,
+                           max_value=1.0, step=0.01)
+        n_mc = f.widget(c3.number_input, "n_mc", "Simulaciones", min_value=500, max_value=20000, step=500)
+        try:
+            p = simular(datos_talud(), (r["xc"], r["yc"], r["R"]), cov_c, cov_phi, n_mc)
+        except ValueError as e:
+            st.error(str(e))
+            st.stop()
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Probabilidad de falla", f"{p['pf']:.2%}" if p["pf"] > 0 else f"< {1 / n_mc:.2%}",
+                  f"± {p['error_pf']:.2%}", delta_color="off", delta_arrow="off")
+        k2.metric("Índice de confiabilidad", f"{p['beta']:.2f}")
+        k3.metric("FS medio", f"{p['media']:.3f}", f"desviación {p['desviacion']:.3f}", delta_color="off",
+                  delta_arrow="off")
+        fig, ax = plt.subplots(figsize=(10, 2.8))
+        ax.hist(p["FS"], bins=50, color="#b08d57")
+        ax.axvline(1.0, color="tab:red", lw=1.5)
+        ax.set_xlabel("FS", fontsize=8)
+        ax.set_ylabel("Simulaciones", fontsize=8)
+        ax.tick_params(labelsize=7)
+        fig.tight_layout(pad=0.3)
+        st.pyplot(fig)
+        plt.close(fig)
+        st.caption("c y phi lognormales e independientes; FS de Bishop en el círculo crítico de los valores medios. "
+                   "La NSR-10 no fija una probabilidad de falla máxima: es información adicional al FS.")

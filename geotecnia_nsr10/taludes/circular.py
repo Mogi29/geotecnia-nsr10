@@ -8,7 +8,10 @@ desliza hacia la izquierda.
 El suelo es un PerfilSuelo con profundidades medidas desde la corona
 (estratos horizontales; la elevación de un punto es y = H - z). El nivel
 freático es horizontal a la profundidad perfil.nivel_freatico bajo la
-corona y la presión de poros en la base de cada dovela es hidrostática.
+corona o, si varía, una línea piezométrica (Talud.piezometrica, puntos (x, y)
+unidos por rectas y prolongada horizontal en los extremos). La presión de poros
+en la base de cada dovela es gamma_w por la altura vertical hasta esa línea, que
+es conservador si hay flujo paralelo al talud (allí es esa altura por cos^2).
 
 Para cada dovela i (ancho b, peso W, ángulo de la base alpha, longitud de
 la base l = b / cos alpha, presión de poros u):
@@ -48,8 +51,9 @@ los métodos de Talud (superficie, columna, suelo, carga_corona, fondo, quiebres
 region_centros y puntos_de_paso); muros.general los usa para la estabilidad
 general del conjunto muro-terreno.
 
-Limitaciones: nivel freático horizontal a la altura del pie o más abajo
-(no hay red de flujo dentro del talud); sin coeficiente sísmico vertical ni
+Limitaciones: el nivel freático del perfil va a la altura del pie o más abajo
+(si sube dentro del talud se usa la línea piezométrica) y no hay agua libre
+sobre el terreno; sin coeficiente sísmico vertical ni
 exceso de presión de poros por el sismo.
 
 Referencia: Das, "Fundamentos de ingeniería geotécnica", capítulo de
@@ -73,6 +77,7 @@ class Talud:
     kh: float = 0.0  # coeficiente sísmico horizontal
     q: float = 0.0  # sobrecarga uniforme en toda la corona [kPa]
     franja: SobrecargaFranja | None = None  # su distancia se mide desde el borde de la corona
+    piezometrica: tuple[tuple[float, float], ...] | None = None  # puntos (x, y) de izquierda a derecha
 
     def __post_init__(self):
         if not 0 <= self.kh < 1 or self.q < 0:
@@ -89,8 +94,28 @@ class Talud:
             raise ValueError(
                 "El nivel freático debe estar a la altura del pie o más abajo "
                 f"(profundidad >= H = {self.H} m bajo la corona): con un nivel horizontal "
-                "más alto el agua aflora en la cara del talud y este modelo no representa ese flujo."
+                "más alto el agua aflora en la cara del talud. Use una línea piezométrica que baje hacia el pie."
             )
+        if self.piezometrica is not None:
+            if nf is not None:
+                raise ValueError("Use el nivel freático del perfil o la línea piezométrica, no los dos")
+            xs = [x for x, _ in self.piezometrica]
+            if not xs or any(b <= a for a, b in zip(xs, xs[1:])):
+                raise ValueError("Los puntos de la línea piezométrica deben ir de izquierda a derecha")
+            if any(e.gamma_bajo_nf <= self.perfil.gamma_w for e in self.perfil.estratos):
+                raise ValueError("El peso saturado de los estratos debe ser mayor que el del agua")
+
+    def nivel_agua(self, x: float) -> float | None:
+        """Elevación del agua en la abscisa x, sin pasar de la superficie (None si no hay)."""
+        if self.piezometrica is None:
+            nf = self.perfil.nivel_freatico
+            return None if nf is None else min(self.H - nf, self.superficie(x))
+        p = self.piezometrica
+        y = p[0][1] if x <= p[0][0] else p[-1][1]
+        for (x1, y1), (x2, y2) in zip(p, p[1:]):
+            if x1 < x <= x2:
+                y = y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+        return min(y, self.superficie(x))
 
     @property
     def x_corona(self) -> float:
@@ -129,14 +154,16 @@ class Talud:
     def columna(self, x: float, y: float) -> tuple[float, float]:
         """Peso por unidad de ancho [kPa] de la columna de suelo sobre (x, y) y
         altura de su centro sobre y [m]."""
-        ys, p = self.superficie(x), self.perfil
-        return p.esfuerzo_total(self.profundidad(y)) - p.esfuerzo_total(self.profundidad(ys)), (ys - y) / 2
+        ys, p, agua = self.superficie(x), self.perfil, self.nivel_agua(x)
+        nf = None if agua is None else self.profundidad(agua)
+        return (p.esfuerzo_total(self.profundidad(y), nf) - p.esfuerzo_total(self.profundidad(ys), nf),
+                (ys - y) / 2)
 
     def suelo(self, x: float, y: float) -> tuple[float, float, float]:
         """(c, phi, u) en el punto (x, y)."""
         z = self.profundidad(y)
-        e = self.perfil.estrato_en(z)
-        return e.c, e.phi, self.perfil.presion_poros(z)
+        e, agua = self.perfil.estrato_en(z), self.nivel_agua(x)
+        return e.c, e.phi, 0.0 if agua is None else self.perfil.gamma_w * max(agua - y, 0.0)
 
     def region_centros(self) -> tuple[float, float, float, float]:
         """(x_min, x_max, y_min, y_max) de la malla inicial de centros."""

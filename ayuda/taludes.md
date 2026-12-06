@@ -65,6 +65,23 @@ mínimos de $K_{ST}/a_{max}$ de la Tabla H.5.2-1:
 La condición estática y la seudoestática tienen FS mínimos distintos: cada una va
 en su propia **etapa**.
 
+#### Agua
+
+Hay dos formas de dar el agua. El **nivel freático horizontal** va a la altura del
+pie o más abajo. Si el agua sube dentro del talud se usa la **línea piezométrica**,
+una serie de puntos (x, y). La presión de poros es el peso unitario del agua por la
+altura vertical entre la base de la dovela y la línea, lo que es conservador cuando el
+agua fluye paralela al talud. Bajo la línea el suelo pesa su valor saturado.
+
+#### Probabilidad de falla
+
+El cuadro **Probabilidad de falla** repite el cálculo miles de veces con valores de c
+y phi al azar (distribución lognormal) alrededor de los del perfil. La probabilidad
+de falla es la fracción de simulaciones con FS < 1 y el índice de confiabilidad es
+(FS medio - 1) / desviación. Dos taludes con el mismo FS pueden tener
+probabilidades muy distintas si un suelo es más variable que el otro. El círculo es
+siempre el crítico de los valores medios y cada estrato varía como un bloque.
+
 #### Búsqueda del círculo crítico
 
 Malla de centros sobre el talud, refinada dos veces alrededor del mejor
@@ -81,8 +98,8 @@ menor FS.
 
 #### Limitaciones del módulo
 
-- Nivel freático horizontal a la altura del pie o más abajo (no se modela el
-  flujo dentro del talud).
+- No hay agua libre sobre el terreno (embalse) ni se calcula la red de flujo: la línea
+  piezométrica la da el usuario.
 - El sismo no incluye coeficiente vertical ni el exceso de presión de poros. En
   arenas sueltas saturadas se revisa aparte la licuación.
 - La sobrecarga solo actúa en la corona, no en la cara ni en el pie.
