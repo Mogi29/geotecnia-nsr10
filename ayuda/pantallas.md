@@ -45,6 +45,18 @@ factor de seguridad de 1.5 a 2 sobre $K_p$. El momento máximo se obtiene
 integrando el diagrama (con la fuerza del ancla) y el módulo de sección
 requerido es $S = M_{max}/\sigma_{adm}$.
 
-La NSR-10 no fija un método para tablestacas. Falta revisar la estabilidad
-general, el sifonamiento del fondo y el diseño del ancla, que este módulo no
-hace.
+#### Verificaciones
+
+La NSR-10 no fija un método para tablestacas, pero pide la estabilidad general del
+conjunto (H.6.7).
+
+- **Estabilidad general**: círculo crítico de Bishop entre los que pasan por la punta de
+  la pantalla o más abajo. Mínimo de la Tabla H.6.9-1: 1.50 permanente y 1.30 temporal.
+- **Sifonamiento del fondo**: si la excavación se bombea, el agua sube junto a la
+  pantalla con un gradiente de salida $i = h/(\pi D)$ (Harr, 1962, estrato profundo). El
+  factor de seguridad es $(\gamma'/\gamma_w)/i$; Das recomienda 1.5. El diagrama de presión
+  neta no incluye el empuje de esa diferencia de agua, así que la profundidad y el
+  momento calculados no valen para ese caso.
+- **Tirante inyectado** (Das, Ec. 9.96): $P_{ult} = \pi d l\,\sigma'_v K\tan\phi'$, con $K_0$ si
+  se inyecta a presión o $K_a$ si no. La longitud libre llega 1.5 m más allá de la cuña
+  activa y el acero trabaja a 0.60 $f_{pu}$.

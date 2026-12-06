@@ -42,3 +42,28 @@ def test_memoria_en_word():
     texto = "\n".join(p.text for p in doc.paragraphs)
     assert "Proyecto: Bodega" in texto and "z =  1.00  S = 2.0 mm" in texto
     assert doc.sections[0].page_width > doc.sections[0].page_height  # hoja horizontal
+
+
+# (página, cuadro, datos que se cambian): opciones que los valores por defecto no abren
+OPCIONES = [
+    ("taludes", "analisis", {"agua": "linea", "q": 10.0, "qf": 30.0, "sismo": True}),
+    ("muros", "dimensionamiento", {"hw": 2.0, "llave": 0.5}),
+    ("muros", "memoria", {"tipo": "gravedad", "hw": 1.0}),
+    ("pantallas", "verificaciones", {"anclada": True, "h_agua": 1.0}),
+    ("pantallas", "memoria", {"anclada": True}),
+]
+
+
+@pytest.mark.parametrize("pagina, cuadro, datos", OPCIONES)
+def test_opciones_de_la_pagina(pagina, cuadro, datos):
+    at = AppTest.from_file(str(PAGINAS / f"{pagina}.py"), default_timeout=120).run()
+    estado = at.session_state[f"_flujo_{pagina}"]
+    for nombre, valor in datos.items():
+        destino = estado["comun"] if nombre in estado["comun"] else estado["etapas"][0]
+        assert nombre in destino, nombre
+        destino[nombre] = valor
+    at = next(b for b in at.button if b.key == f"{pagina}_cuadro_{cuadro}").click().run()
+    assert not list(at.exception), [e.value for e in at.exception]
+    assert estado["activo"] == cuadro
+    # un "no cumple" se muestra con st.error y es un resultado válido
+    assert not [e.value for e in at.error if "no cumple" not in e.value.lower() and "mínimo" not in e.value]

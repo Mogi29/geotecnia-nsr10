@@ -7,6 +7,8 @@ El libro trabaja con Ka y Kp redondeados (0.307 y 3.25 en el 9.1) y redondea L4 
   = 116.13 kN/m (el libro da 114.87 ≈ 115) y, con su Ec. 9.69, Mmax = 351.97 kN·m/m (el libro da 344.9).
 """
 
+import math
+
 import pytest
 
 from geotecnia_nsr10.pantallas import Tablestaca, analizar_tablestaca
@@ -65,3 +67,37 @@ def test_datos_invalidos():
         Tablestaca(2, 3, 18, 30, 20, ancla=3)  # ancla bajo el nivel freático
     with pytest.raises(ValueError):
         analizar_tablestaca(Tablestaca(2, 3, 18, 10, 20, FS_Kp=3.0))  # Kp/FS < Ka
+
+
+def test_estabilidad_general_bajo_la_punta():
+    from geotecnia_nsr10.pantallas import estabilidad_general
+    from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
+    from geotecnia_nsr10.taludes import Talud, fs_bishop
+    r = analizar_tablestaca(Tablestaca(5, 0, 18, 32, nivel_freatico=False))
+    g = estabilidad_general(r)
+    c = g["circulo"]
+    assert c.base(0.0) <= -r.D + 1e-9  # no corta la pantalla
+    # es un corte vertical en el mismo suelo: mismo FS con el módulo de taludes
+    corte = Talud(5, 90, PerfilSuelo([Estrato(60, 18, phi=32)]))
+    assert fs_bishop(corte, c) == pytest.approx(g["FS"], rel=1e-9)
+
+
+def test_sifonamiento_a_mano():
+    from geotecnia_nsr10.pantallas import sifonamiento
+    s = sifonamiento(3.0, 2.0, 19.62)
+    assert s["i"] == pytest.approx(3 / (math.pi * 2)) and s["i_critico"] == pytest.approx(1.0)
+    assert s["FS"] == pytest.approx(2 * math.pi / 3)
+
+
+def test_tirante_a_mano():
+    from geotecnia_nsr10.pantallas import disenar_tirante
+    # horizontal a 2 m en arena seca: sigma'v = 36 kPa constante, K0 = 0.5, phi = 30°
+    r = analizar_tablestaca(Tablestaca(6, 0, 18, 30, ancla=2.0, nivel_freatico=False))
+    t = disenar_tirante(r, 2.0, inclinacion=0, diametro=0.2, FS=2)
+    T = r.F_ancla * 2
+    assert t["T"] == pytest.approx(T)
+    assert t["bulbo"] == pytest.approx(2 * T / (math.pi * 0.2 * 36 * 0.5 * math.tan(math.radians(30))))
+    assert t["libre"] == pytest.approx((6 + r.L3 - 2) * math.tan(math.radians(30)) + 1.5)
+    assert t["As"] == pytest.approx(T * 1000 / (0.6 * 1860))
+    with pytest.raises(ValueError, match="no tiene ancla"):
+        disenar_tirante(analizar_tablestaca(Tablestaca(5, 0, 18, 32, nivel_freatico=False)), 2)

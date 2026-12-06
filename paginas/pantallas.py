@@ -6,7 +6,9 @@ import streamlit as st
 
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
-from geotecnia_nsr10.pantallas import Tablestaca, analizar_tablestaca
+from geotecnia_nsr10.pantallas import (Tablestaca, analizar_tablestaca, disenar_tirante, estabilidad_general,
+                                       sifonamiento)
+from utilidades_app import mostrar_tabla
 
 encabezado("Pantallas (tablestacas)", "pantallas", nivel="title")
 
@@ -18,6 +20,7 @@ CUADROS = [
     Cuadro("agua", "Agua", ":material/water_drop:", 2),
     Cuadro("ancla", "Ancla", ":material/anchor:", 3),
     Cuadro("analisis", "Análisis", ":material/bar_chart:", 4),
+    Cuadro("verificaciones", "Verificaciones", ":material/fact_check:", 4),
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
 ]
 CONFIGURACION = [
@@ -36,7 +39,8 @@ CONFIGURACION = [
 f = Flujo("pantallas", CUADROS, comun={
     "FS_Kp": 1.0, "aumento": 30.0, "sigma_adm": 172.0,
     "H": 5.0, "gamma": 15.9, "gamma_sat": 19.33, "phi": 32.0, "hay_nf": True, "nf": 2.0,
-    "anclada": False, "l1": 1.0,
+    "anclada": False, "l1": 1.0, "sep": 2.5, "inc": 15.0, "diam": 0.15, "FS_t": 2.0, "inyectado": True,
+    "h_agua": 0.0, "FS_general": 1.5, "FS_sif": 1.5,
 })
 
 with f.cuadro:
@@ -77,6 +81,16 @@ with f.cuadro:
                     help="Sin marcar: pantalla en voladizo."):
             f.widget(st.number_input, "l1", "Profundidad del ancla l1 [m]", min_value=0.0, max_value=20.0,
                      step=0.25, help="Desde la corona; debe estar sobre el nivel freático.")
+            st.markdown("**Tirante inyectado**")
+            c1, c2, c3 = st.columns(3)
+            f.widget(c1.number_input, "sep", "Separación horizontal [m]", min_value=0.5, max_value=6.0, step=0.25)
+            f.widget(c2.number_input, "inc", "Inclinación [°]", min_value=0.0, max_value=45.0, step=1.0,
+                     help="Hacia abajo, respecto a la horizontal.")
+            f.widget(c3.number_input, "diam", "Diámetro del bulbo [m]", min_value=0.08, max_value=0.60, step=0.01)
+            f.widget(c1.number_input, "FS_t", "FS al arrancamiento", min_value=1.0, max_value=4.0, step=0.1,
+                     help="Sobre la resistencia del bulbo. Lo fija el diseñador; se confirma con pruebas de carga.")
+            f.widget(c2.checkbox, "inyectado", "Inyección a presión",
+                     help="Con presión se usa K0 en el bulbo; sin presión, Ka (límite inferior de Das).")
 
 # ---------------------------------------------------------------------------
 d = f.datos()
@@ -92,6 +106,33 @@ try:
     r = analizar_tablestaca(t)
 except ValueError as e:
     error = str(e)
+
+
+
+@st.cache_data(show_spinner="Buscando el círculo crítico...")
+def _general(clave: str, _r) -> dict:
+    g = estabilidad_general(_r)
+    return {"FS": g["FS"], "circulo": g["circulo"]}
+
+
+def verificaciones() -> list[dict]:
+    """Filas de la tabla de verificaciones (sin el tirante)."""
+    g = _general(repr(t), r)
+    c = g["circulo"]
+    filas = [{"Verificación": "Estabilidad general (Tabla H.6.9-1)", "FS": g["FS"], "Mínimo": d.FS_general,
+              "Detalle": f"círculo con centro ({c.xc:.1f}, {c.yc:.1f}) m desde el fondo y R = {c.R:.1f} m"}]
+    if d.hay_nf and d.h_agua > 0:
+        s = sifonamiento(d.h_agua, r.D, d.gamma_sat)
+        filas.append({"Verificación": "Sifonamiento del fondo", "FS": s["FS"], "Mínimo": d.FS_sif,
+                      "Detalle": f"gradiente de salida {s['i']:.2f}, crítico {s['i_critico']:.2f}"})
+    for x in filas:
+        x["Estado"] = "Cumple" if x["FS"] >= x["Mínimo"] else "No cumple"
+    return filas
+
+
+def tirante() -> dict | None:
+    return disenar_tirante(r, d.sep, d.inc, d.diam, d.FS_t, d.inyectado) if d.anclada else None
+
 
 with f.dibujo:
     if error is None:
@@ -124,7 +165,7 @@ with f.dibujo:
     else:
         st.warning(f"No se puede dibujar la pantalla: {error}")
 
-if f.activo in ("analisis", "memoria"):
+if f.activo in ("analisis", "verificaciones", "memoria"):
     with f.cuadro:
         if error is not None:
             st.error(error)
@@ -139,8 +180,46 @@ if f.activo in ("analisis", "memoria"):
                 c4.metric("Fuerza en el ancla [kN/m]", f"{r.F_ancla:.1f}")
             st.write(f"Ka = {r.Ka:.4f}, Kp de diseño = {r.Kp:.4f}; L3 = {r.L3:.3f} m, L4 = {r.L4:.3f} m; "
                      f"P = {r.P:.2f} kN/m. Módulo de sección requerido: **{r.S_requerido * 1e6:.0f} cm³/m**.")
-            st.caption("La NSR-10 no fija un procedimiento para tablestacas; este es el de Das. Revise además "
-                       "la estabilidad general, el sifonamiento del fondo y el diseño del ancla.")
+            st.caption("La NSR-10 no fija un procedimiento para tablestacas; este es el de Das. La "
+                       "estabilidad general, el sifonamiento y el tirante están en el cuadro Verificaciones.")
+        elif f.activo == "verificaciones":
+            encabezado("Verificaciones", "pantallas")
+            c1, c2, c3 = st.columns(3)
+            f.widget(c1.number_input, "FS_general", "FS mínimo, estabilidad general", min_value=1.0, max_value=3.0,
+                     step=0.05, help="NSR-10 Tabla H.6.9-1: 1.50 permanente y 1.30 temporal (menos de 6 meses).")
+            f.widget(c2.number_input, "h_agua", "Diferencia de nivel del agua [m]", min_value=0.0, max_value=20.0,
+                     step=0.5, help="Si la excavación se bombea: nivel del agua afuera menos adentro. Cero: sin flujo.")
+            f.widget(c3.number_input, "FS_sif", "FS mínimo, sifonamiento", min_value=1.0, max_value=4.0, step=0.1,
+                     help="Das recomienda 1.5.")
+            d = f.datos()
+            mostrar_tabla(verificaciones())
+            if d.h_agua > 0:
+                st.warning("El diagrama de presión neta supone el agua al mismo nivel a los dos lados: no incluye el "
+                           "empuje de esta diferencia. La profundidad y el momento del cuadro Análisis no son válidos "
+                           "para la excavación bombeada.")
+            if d.anclada:
+                try:
+                    tr = tirante()
+                    st.markdown("**Tirante**")
+                    c1, c2, c3, c4 = st.columns(4)
+                    c1.metric("Carga T [kN]", f"{tr['T']:.0f}")
+                    c2.metric("Longitud libre [m]", f"{tr['libre']:.1f}")
+                    c3.metric("Bulbo [m]", f"{tr['bulbo']:.1f}")
+                    c4.metric("Acero [mm²]", f"{tr['As']:.0f}", "0.60 fpu, 1860 MPa", delta_color="off",
+                              delta_arrow="off")
+                except ValueError as e:
+                    st.error(str(e))
         else:
             encabezado("Memoria de cálculo", "pantallas")
-            f.memoria(r.resumen(), "Memoria de cálculo de la pantalla")
+            partes = [r.resumen(), "VERIFICACIONES"]
+            partes += [f"{x['Verificación']}: FS = {x['FS']:.2f} >= {x['Mínimo']:.2f}  {x['Estado']} ({x['Detalle']})"
+                       for x in verificaciones()]
+            if d.anclada:
+                try:
+                    tr = tirante()
+                    partes.append(f"Tirante cada {d.sep:g} m a {d.inc:g}°: T = {tr['T']:.1f} kN, longitud libre "
+                                  f"{tr['libre']:.2f} m, bulbo {tr['bulbo']:.2f} m (d = {d.diam:g} m, K = {tr['K']:.3f}, "
+                                  f"FS = {d.FS_t:g}), acero {tr['As']:.0f} mm2")
+                except ValueError as e:
+                    partes.append(f"Tirante: {e}")
+            f.memoria("\n".join(partes), "Memoria de cálculo de la pantalla")
