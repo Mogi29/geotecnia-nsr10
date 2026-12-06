@@ -2,7 +2,7 @@
 y diseño estructural del muro en voladizo.
 
 Marco de cuadros y etapas (flujo_app.py): la geometría, los materiales y
-los suelos son comunes; la sobrecarga y el sismo son de cada etapa (por
+los suelos son comunes; el agua, la sobrecarga y el sismo son de cada etapa (por
 ejemplo, construcción sin sobrecarga y servicio con sismo)."""
 
 import math
@@ -18,6 +18,7 @@ from geotecnia_nsr10.empujes import SobrecargaFranja
 from geotecnia_nsr10.muros import (LIMITES_NSR10, MaterialesMuro, MuroGravedad, MuroVoladizo, Relleno,
                                    SueloFundacion, disenar_muro_voladizo, estabilidad_general, verificar_muro)
 from geotecnia_nsr10.muros.estabilidad import plano_empuje
+from geotecnia_nsr10.suelo.perfil import GAMMA_W
 from utilidades_app import mostrar_tabla
 
 encabezado("Muros de contención", "muros", nivel="title")
@@ -35,6 +36,7 @@ CUADROS = [
     Cuadro("material", "Material", ":material/texture:", 1),
     Cuadro("relleno", "Relleno", ":material/layers:", 2),
     Cuadro("fundacion", "Suelo de fundación", ":material/foundation:", 2),
+    Cuadro("agua", "Agua", ":material/water_drop:", 3),
     Cuadro("sobrecarga", "Sobrecarga", ":material/download:", 3),
     Cuadro("sismo", "Sismo", ":material/earthquake:", 3),
     Cuadro("verificacion", "Verificación", ":material/fact_check:", 4),
@@ -64,7 +66,8 @@ f = Flujo("muros", CUADROS, comun={
     "fc": 21.0, "fy": 420.0,
     "g1": 18.0, "phi1": 32.0, "alfa": 0.0, "delta": None, "imponer_ka": False, "ka": 0.33,
     "g2": 18.0, "phi2": 30.0, "c_2": 20.0, "D": 1.2, "k1": round(2 / 3, 3), "k2": round(2 / 3, 3),
-}, etapa={"q": 10.0, "qf": 0.0, "af": 2.0, "bf": 1.0, "sismo": True, "amax": 0.25, "relacion": 0.80, "kv": 0.0})
+    "gs1": 20.0, "gs2": 20.0,
+}, etapa={"hw": 0.0, "q": 10.0, "qf": 0.0, "af": 2.0, "bf": 1.0, "sismo": True, "amax": 0.25, "relacion": 0.80, "kv": 0.0})
 
 # ---------------------------------------------------------------------------
 # Cuadros de entrada
@@ -138,8 +141,8 @@ with f.cuadro:
         f.widget(c1.number_input, "g1", "gamma del relleno [kN/m3]", min_value=12.0, max_value=24.0, step=0.5,
                  help="Peso unitario del relleno detrás del muro.")
         phi1 = f.widget(c2.number_input, "phi1", "phi del relleno [°]", min_value=15.0, max_value=45.0, step=1.0,
-                        help="Ángulo de fricción del relleno, que se supone granular y drenado (sin cohesión ni "
-                             "presión de agua, NSR-10 H.6.5).")
+                        help="Ángulo de fricción del relleno, que se supone granular (sin cohesión). El agua "
+                             "se define en el cuadro Agua.")
         f.widget(c3.number_input, "alfa", "Inclinación del relleno alpha [°]", min_value=0.0, max_value=40.0,
                  step=1.0, help="Ángulo de la superficie del relleno con la horizontal; debe ser menor que phi.")
         if tipo == "gravedad":
@@ -150,6 +153,20 @@ with f.cuadro:
                     help="Usar el coeficiente activo del estudio de suelos en lugar del calculado con Rankine "
                          "o Coulomb."):
             f.widget(c3.number_input, "ka", "Ka impuesto", min_value=0.05, max_value=0.95, step=0.01)
+
+    elif f.activo == "agua":
+        encabezado("Agua", "muros")
+        c1, c2, c3 = st.columns(3)
+        f.widget(c1.number_input, "hw", "Altura del agua hw [m]", min_value=0.0, max_value=15.0, step=0.5,
+                 help="Altura del agua en el relleno sobre la cara inferior de la base. Cero: relleno drenado, lo "
+                      "normal (NSR-10 H.6.5 exige filtros y drenajes).")
+        f.widget(c2.number_input, "gs1", "gamma_sat del relleno [kN/m3]", min_value=12.0, max_value=25.0, step=0.5,
+                 help="Peso unitario saturado del relleno, bajo el agua.")
+        f.widget(c3.number_input, "gs2", "gamma_sat de la fundación [kN/m3]", min_value=12.0, max_value=25.0,
+                 step=0.5, help="Peso unitario saturado del suelo bajo la base. Solo se usa si hay agua.")
+        st.caption("El agua delante del muro se supone al nivel de la base; la subpresión varía de hw en el talón a "
+                   "cero en la puntera.")
+        f.nota_etapa("hw")
 
     elif f.activo == "fundacion":
         encabezado("Suelo de fundación", "capacidad")
@@ -214,8 +231,8 @@ def modelo(i: int | None = None):
     else:
         muro = MuroGravedad(d.hc, d.cor, d.tf, d.tt, d.hb_g, d.pt_g, d.tl_g, d.gc_g)
         delta = d.delta if d.delta is not None else round(2 / 3 * d.phi1, 2)
-    relleno = Relleno(d.g1, d.phi1, d.alfa, delta, d.ka if d.imponer_ka else None)
-    fundacion = SueloFundacion(d.g2, d.phi2, d.c_2, d.D, d.k1, d.k2)
+    relleno = Relleno(d.g1, d.phi1, d.alfa, delta, d.ka if d.imponer_ka else None, d.hw, d.gs1)
+    fundacion = SueloFundacion(d.g2, d.phi2, d.c_2, d.D, d.k1, d.k2, d.gs2)
     kh, kv = (d.amax * d.relacion, d.kv) if d.sismo else (0.0, 0.0)
     limites = {c: {k: getattr(d, f"lim_{c}_{k}") for k in LIMITES} for c in CONDICIONES}
     franja = SobrecargaFranja(d.qf, d.af, d.bf) if d.qf > 0 else None
@@ -289,6 +306,9 @@ def dibujar(muro, relleno, fundacion, q, res=None, figsize=(10, 3.6)):
     ax.plot([p[0] for p in sup], [p[1] for p in sup], color="0.3", lw=1.2)
     ax.plot([x_izq, 0], [fundacion.D, fundacion.D], color="0.3", lw=1.2)
     ax.add_patch(Polygon(muro.contorno(), facecolor="0.75", edgecolor="0.2", lw=1.5, hatch="//", zorder=3))
+    if relleno.hw > 0:
+        ax.plot([xt, x_der], [relleno.hw] * 2, color="tab:blue", ls="--", lw=1.2, zorder=3)
+        ax.text(x_der, relleno.hw + 0.02 * H, f"hw = {relleno.hw:g} m", color="tab:blue", fontsize=7, ha="right")
     if q > 0:
         for x in np.linspace(xt + 0.1 * H, x_der - 0.1 * H, 8):
             y = H + (x - xt) * ta
@@ -303,7 +323,8 @@ def dibujar(muro, relleno, fundacion, q, res=None, figsize=(10, 3.6)):
         escala = 0.3 * H / p_max if p_max > 0 else 0
         ys = np.linspace(0, Hp, 30)
         xs_plano = [plano.x(y) for y in ys]
-        pres = [K * q + K * relleno.gamma * (Hp - y) for y in ys]
+        pres = [K * q + K * (relleno.gamma * (Hp - max(y, relleno.hw))
+                             + (relleno.gamma_bajo_agua - GAMMA_W) * max(relleno.hw - y, 0)) for y in ys]
         ax.plot(xs_plano, ys, color="tab:red", ls="--", lw=1, zorder=4)
         ax.fill_betweenx(ys, xs_plano, [x + p * escala for x, p in zip(xs_plano, pres)],
                          color="tab:red", alpha=0.18, zorder=4)

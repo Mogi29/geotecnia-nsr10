@@ -40,8 +40,19 @@ de muros de contención):
 La sobrecarga sobre el talón no se cuenta como fuerza estabilizante en el
 volcamiento ni en el deslizamiento (puede no estar presente), pero sí en la
 capacidad portante. El suelo sobre la puntera no se cuenta (conservador).
-Relleno drenado, sin presión de agua: la NSR-10 (H.6.5) exige dotar los
-muros de filtros y drenajes detrás del muro.
+
+Agua en el relleno (Relleno.hw, altura del agua sobre la cara inferior de la
+base; 0 = relleno drenado, lo normal porque la NSR-10 H.6.5 exige filtros y
+drenajes). Cuando no se puede drenar, el empuje del agua se suma al de tierras:
+- empuje activo con el esfuerzo efectivo: gamma sobre el agua y
+  gamma' = gamma_sat - gamma_w debajo;
+- empuje del agua 1/2 gamma_w hw^2, normal al plano del empuje, a hw/3;
+- subpresión triangular en la base, de gamma_w hw en el talón a cero en la
+  puntera (el agua delante del muro está al nivel de la base);
+- el suelo sobre el talón pesa gamma_sat bajo el agua, y la capacidad portante
+  usa gamma' de la fundación;
+- el incremento sísmico usa el peso total medio del relleno (gamma_sat bajo el
+  agua), como si el agua se moviera con el suelo.
 
 Unidades: m, kN, kPa, kN/m3, grados; fuerzas y momentos por metro de muro.
 """
@@ -52,6 +63,7 @@ import math
 from dataclasses import dataclass, field
 
 from ..empujes import SobrecargaFranja, ka_coulomb, ka_rankine, kae_mononobe_okabe, kp_rankine
+from ..suelo.perfil import GAMMA_W
 from ..superficiales.capacidad import capacidad_franja_inclinada
 from .geometria import MuroGravedad, MuroVoladizo, Seccion
 
@@ -76,6 +88,8 @@ class Relleno:
     alpha: float = 0.0  # inclinación de la superficie del relleno [grados]
     delta: float | None = None  # fricción muro-relleno en muros de gravedad; None = 2/3 phi
     Ka: float | None = None  # coeficiente activo impuesto (por ejemplo, del estudio de suelos)
+    hw: float = 0.0  # altura del agua sobre la cara inferior de la base [m]
+    gamma_sat: float | None = None  # peso unitario bajo el agua; None = gamma
 
     def __post_init__(self):
         if self.gamma <= 0 or not 0 < self.phi < 50:
@@ -84,6 +98,23 @@ class Relleno:
             raise ValueError("La inclinación del relleno debe estar entre 0 y phi")
         if self.Ka is not None and not 0 < self.Ka < 1:
             raise ValueError("Ka debe estar entre 0 y 1")
+        if self.hw < 0 or (self.hw > 0 and self.gamma_bajo_agua <= GAMMA_W):
+            raise ValueError("La altura del agua no puede ser negativa y gamma_sat debe ser mayor que el del agua")
+
+    @property
+    def gamma_bajo_agua(self) -> float:
+        return self.gamma_sat if self.gamma_sat is not None else self.gamma
+
+    def empuje(self, K: float, H: float, hw: float) -> tuple[float, float]:
+        """(P, y): empuje del suelo [kN/m] con coeficiente K en una altura H, con el
+        agua a hw sobre su base, y altura de la resultante. Con hw = 0 es
+        1/2 gamma H^2 K a H/3."""
+        hw = min(hw, H)
+        seco, sumergido = H - hw, self.gamma_bajo_agua - GAMMA_W if hw > 0 else 0.0
+        partes = [(self.gamma * seco ** 2 / 2, hw + seco / 3), (self.gamma * seco * hw, hw / 2),
+                  (sumergido * hw ** 2 / 2, hw / 3)]
+        P = sum(p for p, _ in partes)
+        return K * P, sum(p * y for p, y in partes) / P
 
 
 @dataclass
@@ -96,10 +127,15 @@ class SueloFundacion:
     D: float = 1.0  # profundidad de la cara inferior de la base bajo el terreno frente al muro [m]
     k1: float = 2 / 3  # fricción base-suelo: delta' = k1 phi
     k2: float = 2 / 3  # adhesión base-suelo: ca = k2 c
+    gamma_sat: float | None = None  # solo si hay agua en el relleno; None = gamma
 
     def __post_init__(self):
         if self.gamma <= 0 or not 0 <= self.phi < 50 or self.c < 0 or self.D < 0:
             raise ValueError("Suelo de fundación inválido")
+
+    @property
+    def gamma_bajo_agua(self) -> float:
+        return self.gamma_sat if self.gamma_sat is not None else self.gamma
 
 
 @dataclass(frozen=True)
@@ -143,7 +179,12 @@ def secciones_suelo(muro, relleno: Relleno) -> list[Seccion]:
     xt, B, hb, H = muro.x_trasdos, muro.B, muro.espesor_base, muro.H
     y_extremo = H + (B - xt) * math.tan(math.radians(relleno.alpha))
     poligono = ((xt, hb), (B, hb), (B, y_extremo), (xt, H))
-    return [Seccion("Relleno sobre el talón", poligono, relleno.gamma, "suelo")]
+    secciones = [Seccion("Relleno sobre el talón", poligono, relleno.gamma, "suelo")]
+    if relleno.hw > hb and relleno.gamma_bajo_agua != relleno.gamma:
+        agua = ((xt, hb), (B, hb), (B, relleno.hw), (xt, relleno.hw))
+        secciones.append(Seccion("Saturación del relleno sobre el talón", agua,
+                                 relleno.gamma_bajo_agua - relleno.gamma, "suelo"))
+    return secciones
 
 
 def coeficientes(muro, relleno: Relleno, kh: float = 0.0, kv: float = 0.0) -> dict:
@@ -178,10 +219,12 @@ def fuerzas_muro(muro, relleno: Relleno, sobrecarga: float = 0.0, kh: float = 0.
     puntera. Devuelve (fuerzas, datos del empuje)."""
     if sobrecarga < 0 or kh < 0 or not -0.5 < kv < 0.5:
         raise ValueError("Sobrecarga y kh no pueden ser negativos; |kv| < 0.5")
+    if relleno.hw > muro.H:
+        raise ValueError("El agua no puede estar por encima de la corona del muro")
     plano = plano_empuje(muro, relleno)
     k = coeficientes(muro, relleno, kh, kv)
     a = math.radians(plano.angulo)
-    Hp, g = plano.altura, relleno.gamma
+    Hp, hw = plano.altura, relleno.hw
 
     fuerzas = []
     for s in muro.secciones_concreto() + secciones_suelo(muro, relleno):
@@ -193,10 +236,15 @@ def fuerzas_muro(muro, relleno: Relleno, sobrecarga: float = 0.0, kh: float = 0.
             x, y = s.centroide
             fuerzas.append(_fuerza(f"Inercia: {s.nombre.lower()}", "sismo", "E", 0.0, kh * s.peso, x, y))
 
-    Pa = 0.5 * g * Hp ** 2 * k["Ka"]
-    y = Hp / 3
+    Pa, y = relleno.empuje(k["Ka"], Hp, hw)
     fuerzas.append(_fuerza("Empuje activo", "empuje", "H", Pa * math.sin(a), Pa * math.cos(a),
                            plano.x(y), y))
+    Pw = GAMMA_W * hw ** 2 / 2
+    if hw > 0:
+        fuerzas.append(_fuerza("Empuje del agua", "agua", "H", Pw * math.tan(math.radians(plano.theta)), Pw,
+                               plano.x(hw / 3), hw / 3))
+        fuerzas.append(_fuerza("Subpresión en la base", "agua", "H", -GAMMA_W * hw * muro.B / 2, 0.0,
+                               2 / 3 * muro.B, 0.0))
     Pq = 0.0
     if sobrecarga > 0:
         t, al = math.radians(plano.theta), math.radians(relleno.alpha)
@@ -214,11 +262,12 @@ def fuerzas_muro(muro, relleno: Relleno, sobrecarga: float = 0.0, kh: float = 0.
         fuerzas.append(_fuerza("Empuje por sobrecarga en franja", "sobrecarga", "L", 0.0, Pf, plano.x(y), y))
     dPAE = 0.0
     if k["KAE"] is not None:
+        g = (relleno.gamma * (Hp ** 2 - hw ** 2) + relleno.gamma_bajo_agua * hw ** 2) / Hp ** 2
         dPAE = 0.5 * g * Hp ** 2 * ((1 - kv) * k["KAE"] - k["Ka_MO"])
         y = 0.6 * Hp
         fuerzas.append(_fuerza("Incremento sísmico del empuje", "sismo", "E", dPAE * math.sin(a),
                                dPAE * math.cos(a), plano.x(y), y))
-    datos = {"plano": plano, **k, "Pa": Pa, "Pq": Pq, "Pf": Pf, "dPAE": dPAE,
+    datos = {"plano": plano, **k, "Pa": Pa, "Pw": Pw, "Pq": Pq, "Pf": Pf, "dPAE": dPAE,
              "Ph": Pa * math.cos(a), "Pv": Pa * math.sin(a)}
     return fuerzas, datos
 
@@ -338,7 +387,10 @@ def analizar_muro(muro, relleno: Relleno, fundacion: SueloFundacion, sobrecarga:
     q1, q2, contacto = presiones_contacto(Vb, eb, B)
     psi = math.degrees(math.atan(Fh / Vb))
     B_ef = B - 2 * abs(eb)
-    cap = capacidad_franja_inclinada(f2.c, f2.phi, f2.gamma, f2.gamma * f2.D, B_ef, f2.D, psi)
+    g_base = f2.gamma_bajo_agua - GAMMA_W if relleno.hw > 0 else f2.gamma
+    if g_base <= 0:
+        raise ValueError("Con agua en el relleno, gamma_sat de la fundación debe ser mayor que el del agua")
+    cap = capacidad_franja_inclinada(f2.c, f2.phi, g_base, f2.gamma * f2.D, B_ef, f2.D, psi)
     cap.update({"psi": psi, "B_ef": B_ef, "e": eb, "V": Vb})
     FS_port = cap["qu"] / max(q1, q2)
 
@@ -362,6 +414,9 @@ def analizar_muro(muro, relleno: Relleno, fundacion: SueloFundacion, sobrecarga:
     if contacto < B - 1e-9:
         avisos.append(f"La base no está comprimida en todo su ancho (contacto {contacto:.2f} m de "
                       f"{B:.2f} m): la resultante cae fuera del tercio central.")
+    if relleno.hw > 0:
+        avisos.append(f"Relleno con agua hasta {relleno.hw:.2f} m sobre la base. La NSR-10 (H.6.5) exige "
+                      "filtros y drenajes detrás del muro aunque se diseñe para la presión del agua.")
     if relleno.Ka is not None:
         avisos.append(f"Se usó Ka = {relleno.Ka:.4f} dado por el usuario (la teoría da "
                       f"{emp['Ka_teoria']:.4f}).")

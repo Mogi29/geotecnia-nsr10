@@ -30,6 +30,18 @@ posición salen de Jarquio (1981): es una fuerza horizontal que se suma al
 empuje activo, sin peso sobre el muro. En la pantalla del voladizo, $b'$ se
 mide desde su cara trasera (se suma la longitud del talón).
 
+#### Agua en el relleno
+
+La NSR-10 (H.6.5) exige filtros y drenajes detrás del muro, así que por defecto el
+relleno está drenado. Si no se puede drenar, el empuje del agua se suma al de
+tierras. Con el agua a una altura $h_w$ sobre la cara inferior de la base:
+
+- el empuje activo usa $\gamma$ sobre el agua y $\gamma' = \gamma_{sat} - \gamma_w$ debajo;
+- el agua empuja con $\tfrac{1}{2}\gamma_w h_w^2$ a $h_w/3$;
+- la subpresión en la base va de $\gamma_w h_w$ en el talón a cero en la puntera
+  (agua delante del muro al nivel de la base);
+- la capacidad portante usa $\gamma'$ de la fundación.
+
 #### Sismo seudoestático
 
 Incremento de Mononobe-Okabe $\Delta P_{AE} = \tfrac{1}{2}\gamma H'^2[(1 - k_v)K_{AE} - K_a]$
@@ -70,8 +82,7 @@ se cuenta (conservador).
 
 Deslizamiento, volcamiento y estabilidad general: Tabla H.6.9-1. Además, la base debe desplantarse
 al menos 1 m bajo el terreno frente al muro (H.6.7 a) y el muro debe tener
-filtros y drenajes detrás (H.6.5); por eso el relleno se supone drenado, sin
-presión de agua.
+filtros y drenajes detrás (H.6.5).
 
 #### Estabilidad general
 

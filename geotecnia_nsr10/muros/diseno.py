@@ -24,6 +24,9 @@ sobrecarga encima y la componente vertical de los empujes en el trasdós
 virtual, contra la presión de contacto; el cortante se toma en la cara de
 la pantalla, porque allí el apoyo no comprime el talón.
 
+Con agua en el relleno, el empuje del agua y la subpresión entran en H. La
+presión de contacto de la base es la efectiva más la subpresión.
+
 Flexión con acero_flexion (phi = 0.90, cuantía mínima 0.0018 b h de
 C.7.12.2.1 y C.10.5.4); cortante phi Vc = 0.75 * 0.17 sqrt(f'c) b d
 (C.11.2.1.1). Recubrimientos de C.7.7.1: 75 mm en la cara inferior de la
@@ -39,6 +42,7 @@ from dataclasses import dataclass, field
 from ..empujes import SobrecargaFranja
 from ..estructural.barras import BARRAS, barra_por_metro, separacion_maxima
 from ..estructural.concreto import MPA_A_KPA, PHI_CORTANTE, acero_flexion, cuantia_minima
+from ..suelo.perfil import GAMMA_W
 from .estabilidad import Relleno, SueloFundacion, coeficientes, fuerzas_muro, presiones_contacto, secciones_suelo
 from .geometria import MuroVoladizo
 
@@ -175,18 +179,21 @@ def disenar_muro_voladizo(muro: MuroVoladizo, relleno: Relleno, fundacion: Suelo
     avisos = []
 
     # ---------------- pantalla
-    Hp, g = muro.altura_pantalla, relleno.gamma
+    Hp = muro.altura_pantalla
     k = coeficientes(muro, relleno, kh, kv)
     ca = math.cos(math.radians(relleno.alpha))
-    P_H = 0.5 * g * k["Ka"] * Hp ** 2 * ca
+    hw = max(relleno.hw - hb, 0.0)  # agua sobre el arranque de la pantalla
+    P_H, y_H = relleno.empuje(k["Ka"] * ca, Hp, hw)
+    P_w = GAMMA_W * hw ** 2 / 2
     P_L = k["Ka"] * sobrecarga * Hp * ca
     M_L = P_L * Hp / 2
     if franja is not None and franja.q > 0:
         # la franja vista desde la pantalla: b' se mide desde su cara trasera, no desde el trasdós virtual
         Pf, yf = SobrecargaFranja(franja.q, franja.ancho, franja.distancia + B - xt).empuje(Hp)
         P_L, M_L = P_L + Pf, M_L + Pf * yf
-    acciones = {"H": (P_H * Hp / 3, P_H), "L": (M_L, P_L), "E": (0.0, 0.0)}
+    acciones = {"H": (P_H * y_H + P_w * hw / 3, P_H + P_w), "L": (M_L, P_L), "E": (0.0, 0.0)}
     if k["KAE"] is not None:
+        g = (relleno.gamma * (Hp ** 2 - hw ** 2) + relleno.gamma_bajo_agua * hw ** 2) / Hp ** 2
         dP = 0.5 * g * Hp ** 2 * ((1 - kv) * k["KAE"] - k["Ka_MO"]) * ca
         pantalla = muro.secciones_concreto()[0]
         W, yc = pantalla.peso, pantalla.centroide[1]
@@ -214,7 +221,11 @@ def disenar_muro_voladizo(muro: MuroVoladizo, relleno: Relleno, fundacion: Suelo
     for nombre, f in combos.items():
         fuerzas, _ = fuerzas_muro(muro, relleno, sobrecarga, kh if f["E"] else 0.0, kv if f["E"] else 0.0,
                                   franja)
-        q, datos = _presion_mayorada(fuerzas, f, B)
+        q_ef, datos = _presion_mayorada(fuerzas, f, B)
+        u_talon = f["H"] * GAMMA_W * relleno.hw
+
+        def q(x, q_ef=q_ef, u_talon=u_talon):
+            return q_ef(x) + u_talon * x / B
         presiones[nombre] = datos
         cargas_combo[nombre] = (q, f, fuerzas)
 
@@ -234,12 +245,12 @@ def disenar_muro_voladizo(muro: MuroVoladizo, relleno: Relleno, fundacion: Suelo
 
     # talón
     Lt = B - xt
-    suelo = secciones_suelo(muro, relleno)[0]
+    suelo = secciones_suelo(muro, relleno)
     res = []
     for nombre, (q, f, fuerzas) in cargas_combo.items():
         reduccion = 1 - (kv if f["E"] else 0.0)  # los pesos se multiplican por (1 - kv) con sismo
         abajo = [(f["D"] * muro.gamma_concreto * hb * Lt * reduccion, xt + Lt / 2)]
-        abajo.append((f["H"] * suelo.peso * reduccion, suelo.centroide[0]))
+        abajo += [(f["H"] * s.peso * reduccion, s.centroide[0]) for s in suelo]
         abajo.append((f["L"] * sobrecarga * Lt, xt + Lt / 2))
         for c in fuerzas:  # componentes verticales de los empujes en el trasdós virtual
             if c["tipo"] in ("empuje", "sobrecarga", "sismo") and c["V"] > 0 and c["H"] > 0:

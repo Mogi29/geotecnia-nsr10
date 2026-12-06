@@ -8,6 +8,9 @@ del suelo que toca: el relleno detrás del muro (y > 0) y el suelo de fundación
 debajo de la base y delante del muro. El peso de cada columna suma el concreto,
 el relleno y la fundación que atraviesa; el sismo es la fuerza kh W.
 
+Con agua en el relleno (Relleno.hw), la línea piezométrica va de hw en el talón
+a la cara inferior de la base en la puntera, y sigue a ese nivel delante del muro.
+
 El suelo de fundación se supone uniforme y sin fondo: los círculos se prueban
 hasta una profundidad H bajo la base.
 
@@ -21,6 +24,7 @@ import math
 from dataclasses import dataclass
 
 from ..empujes import SobrecargaFranja
+from ..suelo.perfil import GAMMA_W
 from ..taludes import buscar_circulo_critico
 from .estabilidad import Relleno, SueloFundacion, plano_empuje
 
@@ -64,7 +68,10 @@ class ConjuntoMuro:
                 tramos.append((*c, gamma))
         techo = max((t[1] for t in tramos), default=0.0)
         if x >= m.x_trasdos:
-            tramos.append((techo, m.H + (x - m.x_trasdos) * math.tan(math.radians(self.relleno.alpha)),
+            hw = max(self.relleno.hw, techo)
+            if hw > techo:
+                tramos.append((techo, hw, self.relleno.gamma_bajo_agua))
+            tramos.append((hw, m.H + (x - m.x_trasdos) * math.tan(math.radians(self.relleno.alpha)),
                            self.relleno.gamma))
         elif techo < D:
             tramos.append((techo, D, self.fundacion.gamma))
@@ -85,7 +92,10 @@ class ConjuntoMuro:
     def columna(self, x: float, y: float) -> tuple[float, float]:
         if -1e-9 <= x <= self.muro.B + 1e-9 and y > 1e-9:
             raise ValueError("El círculo corta el muro")
-        tramos = self._tramos(x) + ([(y, 0.0, self.fundacion.gamma)] if y < 0 else [])
+        f = self.fundacion
+        tramos = self._tramos(x)
+        if y < 0:
+            tramos.append((y, 0.0, f.gamma_bajo_agua if self.relleno.hw > 0 else f.gamma))
         W = M = 0.0
         for y1, y2, gamma in tramos:
             y1 = max(y1, y)
@@ -95,9 +105,12 @@ class ConjuntoMuro:
         return W, M / W if W > 0 else 0.0
 
     def suelo(self, x: float, y: float) -> tuple[float, float, float]:
+        u = 0.0
+        if self.relleno.hw > 0:
+            u = GAMMA_W * max(self.relleno.hw * min(max(x / self.muro.B, 0.0), 1.0) - y, 0.0)
         if y > 0 and x > self.muro.B:
-            return 0.0, self.relleno.phi, 0.0
-        return self.fundacion.c, self.fundacion.phi, 0.0
+            return 0.0, self.relleno.phi, u
+        return self.fundacion.c, self.fundacion.phi, u
 
     def carga_corona(self, x1: float, x2: float) -> float:
         total = self.q * max(x2 - max(x1, self.muro.x_trasdos), 0.0)

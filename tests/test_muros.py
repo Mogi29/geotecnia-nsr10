@@ -239,3 +239,48 @@ def test_sobrecarga_en_franja():
     d = disenar_muro_voladizo(muro, rel, fun, franja=franja)
     assert d.pantalla["Mu"] == pytest.approx(1.6 * (64 + Pp * yp))
     assert d.pantalla["Vu"] == pytest.approx(1.6 * (48 + Pp))
+
+
+def test_agua_en_el_relleno():
+    # Cálculo a mano: muro en voladizo, H = 4.5 m, B = 4.4 m, Ka = 1/3 (phi = 30°),
+    # gamma = 18, gamma_sat = 20, agua a 2 m sobre la base.
+    muro = MuroVoladizo(4, 0.5, 0.25, 0.40, 1.0, 3.0)
+    relleno = Relleno(18, 30, hw=2.0, gamma_sat=20)
+    r = analizar_muro(muro, relleno, SueloFundacion(19, 30, 20, 1.2, gamma_sat=20))
+    f = {x["nombre"]: x for x in r.fuerzas}
+    gw = 9.81
+    P = (18 * 2.5 ** 2 / 2, 18 * 2.5 * 2, (20 - gw) * 2 ** 2 / 2)
+    assert f["Empuje activo"]["H"] == pytest.approx(sum(P) / 3)
+    assert f["Empuje activo"]["M_volcante"] == pytest.approx(
+        (P[0] * (2 + 2.5 / 3) + P[1] * 1 + P[2] * 2 / 3) / 3)
+    assert f["Empuje del agua"]["H"] == pytest.approx(gw * 2)
+    assert f["Empuje del agua"]["M_volcante"] == pytest.approx(gw * 2 * 2 / 3)
+    assert f["Subpresión en la base"]["V"] == pytest.approx(-gw * 2 * 4.4 / 2)
+    assert f["Subpresión en la base"]["x"] == pytest.approx(2 / 3 * 4.4)
+    assert f["Saturación del relleno sobre el talón"]["V"] == pytest.approx(2 * 3.0 * 1.5)
+    seco = analizar_muro(muro, Relleno(18, 30), SueloFundacion(19, 30, 20, 1.2))
+    assert r.FS_deslizamiento < seco.FS_deslizamiento and r.FS_volcamiento < seco.FS_volcamiento
+    assert r.FS_portante < seco.FS_portante
+    with pytest.raises(ValueError, match="corona"):
+        analizar_muro(muro, Relleno(18, 30, hw=5, gamma_sat=20), SueloFundacion(19, 30))
+
+
+def test_diseno_con_agua():
+    # pantalla: M = empuje efectivo y del agua sobre el arranque (agua a 1.5 m), por 1.6
+    muro = MuroVoladizo(4, 0.5, 0.25, 0.40, 1.0, 3.0)
+    relleno, fund = Relleno(18, 30, hw=2.0, gamma_sat=20), SueloFundacion(19, 30, 20, 1.2, gamma_sat=20)
+    d = disenar_muro_voladizo(muro, relleno, fund)
+    M = (18 * 2.5 ** 2 / 2 * (1.5 + 2.5 / 3) + 18 * 2.5 * 1.5 * 0.75 + (20 - 9.81) * 1.5 ** 2 / 2 * 0.5) / 3
+    M += 9.81 * 1.5 ** 2 / 2 * 0.5
+    assert d.pantalla["Mu"] == pytest.approx(1.6 * M)
+
+
+def test_agua_en_la_estabilidad_general():
+    from geotecnia_nsr10.muros import ConjuntoMuro
+    muro = MuroVoladizo(4, 0.5, 0.25, 0.40, 1.0, 3.0)
+    t = ConjuntoMuro(muro, Relleno(18, 30, hw=2.0, gamma_sat=20), SueloFundacion(19, 30, 20, 1.2, gamma_sat=21))
+    # detrás del talón y 1 m bajo la base: 2.5 m secos, 2 m saturados y 1 m de fundación saturada
+    assert t.columna(6.0, -1.0)[0] == pytest.approx(18 * 2.5 + 20 * 2 + 21)
+    assert t.suelo(6.0, -1.0)[2] == pytest.approx(9.81 * 3)
+    assert t.suelo(2.2, -1.0)[2] == pytest.approx(9.81 * 2)  # mitad de la base: carga de 1 m
+    assert t.suelo(-1.0, 0.5)[2] == 0
