@@ -59,6 +59,9 @@ $k_{ST} = 0.80\,a_{max}$ (Tabla H.5.2-1).
   $k_1 = k_2 = 2/3$ por defecto. La NSR-10 (H.6.7 b) exige garantizarlo **sin el
   empuje pasivo** frente a la puntera; el valor con pasivo
   $P_p = \tfrac{1}{2}K_p\gamma_2 D^2 + 2c_2\sqrt{K_p}\,D$ es solo informativo.
+- **Dentellón** (H.6.7 b-3): una llave de profundidad k bajo la base sí aporta al
+  deslizamiento, con el pasivo del suelo frente a ella, entre D y D + k:
+  $P_k = [K_p(\gamma D + \gamma k/2) + 2c\sqrt{K_p}]\,k$.
 - **Excentricidad**: $e = B/2 - (\sum M_R - \sum M_o)/\sum V$. Si $e \le B/6$ la
   presión es trapezoidal, $q = (V/B)(1 \pm 6e/B)$; si no, triangular con
   $q_{max} = 2V / [3(B/2 - e)]$.

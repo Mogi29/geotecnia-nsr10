@@ -32,6 +32,10 @@ de muros de contención):
 - Deslizamiento: FS = [suma V tan(k1 phi2) + B k2 c2 + Pp] / suma Fh. La
   NSR-10 (H.6.7 b) exige garantizarlo sin el empuje pasivo frente a la
   puntera, así que Pp solo se suma en un valor informativo.
+  Un dentellón bajo la base (MuroVoladizo.llave, H.6.7 b-3) de profundidad k sí
+  aporta: el empuje pasivo del suelo frente a él, entre D y D + k,
+      Pk = 1/2 gamma Kp [(D + k)^2 - D^2] + 2 c raíz(Kp) k,
+  sin contar el aumento de presión por la carga de la base (conservador).
 - Excentricidad: e = B/2 - (suma MR - suma Mo) / suma V.
 - Capacidad portante: ecuación de Meyerhof para cimentación corrida con
   ancho efectivo B' = B - 2e, factores de profundidad con D/B' y de
@@ -299,6 +303,7 @@ class ResultadoMuro:
     FS_deslizamiento: float
     FS_deslizamiento_pasivo: float
     Pp: float
+    Pk: float  # resistencia del dentellón [kN/m]
     e: float
     q_puntera: float
     q_talon: float
@@ -341,6 +346,7 @@ class ResultadoMuro:
             f"FS volcamiento = {self.FS_volcamiento:.2f}",
             f"FS deslizamiento sin pasivo = {self.FS_deslizamiento:.2f}"
             f"   (con pasivo Pp = {self.Pp:.1f} kN/m: {self.FS_deslizamiento_pasivo:.2f})",
+            *([f"  incluye el dentellón: Pk = {self.Pk:.1f} kN/m"] if self.Pk > 0 else []),
             f"e = {self.e:.3f} m (B/6 = {m.B / 6:.3f} m), q puntera = {self.q_puntera:.1f} kPa, "
             f"q talón = {self.q_talon:.1f} kPa",
             f"qu = {self.capacidad['qu']:.1f} kPa (B' = {self.capacidad['B_ef']:.3f} m, "
@@ -376,6 +382,11 @@ def analizar_muro(muro, relleno: Relleno, fundacion: SueloFundacion, sobrecarga:
     resiste = V * math.tan(math.radians(f2.k1 * f2.phi)) + B * f2.k2 * f2.c
     Kp = kp_rankine(f2.phi)
     Pp = 0.5 * Kp * f2.gamma * f2.D ** 2 + 2 * f2.c * math.sqrt(Kp) * f2.D
+    k_llave = getattr(muro, "llave", 0.0)
+    g_llave = f2.gamma_bajo_agua - GAMMA_W if relleno.hw > 0 else f2.gamma
+    # esfuerzo efectivo medio frente al dentellón, por Kp, más la cohesión
+    Pk = (Kp * (f2.gamma * f2.D + g_llave * k_llave / 2) + 2 * f2.c * math.sqrt(Kp)) * k_llave
+    resiste += Pk
     FS_desl = resiste / Fh if Fh > 0 else math.inf
     FS_desl_p = (resiste + Pp) / Fh if Fh > 0 else math.inf
     e = B / 2 - (MR - Mo) / V
@@ -422,7 +433,7 @@ def analizar_muro(muro, relleno: Relleno, fundacion: SueloFundacion, sobrecarga:
                       f"{emp['Ka_teoria']:.4f}).")
 
     return ResultadoMuro(condicion, muro, fuerzas, emp, V, Fh, MR, Mo, FS_volc, FS_desl, FS_desl_p,
-                         Pp, e, q1, q2, contacto, cap, FS_port, chequeos, avisos)
+                         Pp, Pk, e, q1, q2, contacto, cap, FS_port, chequeos, avisos)
 
 
 def verificar_muro(muro, relleno: Relleno, fundacion: SueloFundacion, sobrecarga: float = 0.0,

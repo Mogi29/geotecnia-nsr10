@@ -15,8 +15,10 @@ from matplotlib.patches import FancyArrowPatch, Polygon
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.empujes import SobrecargaFranja
+from geotecnia_nsr10.estructural.despiece import tabla_despiece
 from geotecnia_nsr10.muros import (LIMITES_NSR10, MaterialesMuro, MuroGravedad, MuroVoladizo, Relleno,
-                                   SueloFundacion, disenar_muro_voladizo, estabilidad_general, verificar_muro)
+                                   SueloFundacion, despiece_muro, disenar_muro_voladizo, estabilidad_general,
+                                   verificar_muro)
 from geotecnia_nsr10.muros.estabilidad import plano_empuje
 from geotecnia_nsr10.suelo.perfil import GAMMA_W
 from utilidades_app import mostrar_tabla
@@ -61,6 +63,7 @@ f = Flujo("muros", CUADROS, comun={
     **{f"lim_{c}_{k}": round(LIMITES_NSR10[c][k], 4) for c in CONDICIONES for k in LIMITES},
     # voladizo
     "hp": 4.0, "tc": 0.25, "tb": 0.40, "hb": 0.5, "pt": 1.0, "tl": 3.0, "gc": 24.0,
+    "llave": 0.0, "ancho_llave": 0.3, "x_llave": None, "longitud": 10.0,
     # gravedad
     "hc": 3.5, "cor": 0.5, "tf": 0.3, "tt": 1.6, "hb_g": 0.5, "pt_g": 0.6, "tl_g": 0.3, "gc_g": 23.0,
     "fc": 21.0, "fy": 420.0,
@@ -102,6 +105,15 @@ with f.cuadro:
             f.widget(c3.number_input, "tl", "Talón [m]", min_value=0.1, max_value=15.0, step=0.1,
                      help="Longitud de la base detrás de la pantalla (lado del relleno). El suelo encima del "
                           "talón estabiliza el muro.")
+            f.widget(c1.number_input, "llave", "Dentellón [m]", min_value=0.0, max_value=3.0, step=0.1,
+                     help="Profundidad de la llave de cortante bajo la base. Cero si no hay. Aporta el empuje pasivo "
+                          "del suelo frente a ella (NSR-10 H.6.7 b-3).")
+            f.widget(c2.number_input, "ancho_llave", "Ancho del dentellón [m]", min_value=0.2, max_value=1.5,
+                     step=0.05)
+            f.widget(c3.number_input, "x_llave", "Posición del dentellón [m]", min_value=0.0, max_value=20.0,
+                     step=0.1, placeholder="bajo la pantalla",
+                     help="Distancia de la punta de la puntera a la cara delantera del dentellón. Vacío: bajo la cara "
+                          "delantera de la pantalla.")
         else:
             f.widget(c1.number_input, "hc", "Altura del cuerpo [m]", min_value=0.5, max_value=10.0, step=0.1,
                      help="De la cara superior de la base (o del terreno de apoyo si no hay base) a la corona.")
@@ -226,7 +238,7 @@ def modelo(i: int | None = None):
     """Muro, relleno, fundación, cargas y límites de la etapa i. Lanza ValueError."""
     d = f.datos(i)
     if d.tipo == "voladizo":
-        muro = MuroVoladizo(d.hp, d.hb, d.tc, d.tb, d.pt, d.tl, d.gc)
+        muro = MuroVoladizo(d.hp, d.hb, d.tc, d.tb, d.pt, d.tl, d.gc, d.llave, d.ancho_llave, d.x_llave)
         delta = None
     else:
         muro = MuroGravedad(d.hc, d.cor, d.tf, d.tt, d.hb_g, d.pt_g, d.tl_g, d.gc_g)
@@ -488,7 +500,8 @@ if f.activo in RESULTADOS:
                     st.error(f"No se pudo diseñar el refuerzo: {e}")
                     st.stop()
                 filas = []
-                for nombre, p in (("Pantalla", dm.pantalla), ("Puntera", dm.puntera), ("Talón", dm.talon)):
+                for nombre, p in (("Pantalla", dm.pantalla), ("Puntera", dm.puntera), ("Talón", dm.talon),
+                                  ("Dentellón", dm.llave)):
                     if p is None:
                         continue
                     if "barra" not in p:
@@ -506,10 +519,36 @@ if f.activo in RESULTADOS:
                 st.write(f"**Refuerzo horizontal de la pantalla** (C.14.3.3, cuantía {h['rho']:.4f}): "
                          f"{h['barra']} c/{h['s'] * 100:.1f} cm {h['caras']}.  **Repartición en la base** "
                          f"(C.7.12.2.1): {dm.reparticion_base['barra']} c/{dm.reparticion_base['s'] * 100:.1f} cm.")
+                if dm.vertical_delantero:
+                    v = dm.vertical_delantero
+                    st.write(f"**Refuerzo vertical de la cara delantera** (C.14.3.2): {v['barra']} "
+                             f"c/{v['s'] * 100:.1f} cm.")
                 for aviso in dm.avisos:
                     st.warning(aviso)
                 st.caption("Refuerzo principal: pantalla en la cara del relleno, puntera en la cara inferior y "
-                           "talón en la cara superior. Faltan longitudes de desarrollo, traslapos y despiece.")
+                           "talón en la cara superior.")
+                encabezado("Anclajes y despiece", "muros_diseno", nivel="markdown")
+                L = f.widget(st.number_input, "longitud", "Longitud del muro [m]", min_value=1.0, max_value=500.0,
+                             step=1.0, help="Solo para las cantidades de obra.")
+                try:
+                    dp = despiece_muro(dm, L)
+                except ValueError as e:
+                    st.error(str(e))
+                    st.stop()
+                mostrar_tabla([{"Anclaje": a["uso"], "Requerida [m]": a["requerida"], "Disponible [m]": a["disponible"],
+                                "Estado": "Cumple" if a["cumple"] else "No cumple",
+                                "Referencia NSR-10": a["referencia"]} for a in dp["anclajes"]])
+                mostrar_tabla([{"Marca": x["marca"], "Uso": x["uso"], "Cantidad": x["cantidad"], "Barra": x["barra"],
+                                "Longitud [m]": x["longitud"], "Forma": x["forma"], "Peso [kg]": x["peso"]}
+                               for x in dp["filas"]], {"Peso [kg]": 1})
+                ct = dp["cantidades"]
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Acero [kg]", f"{ct['acero_kg']:.0f}")
+                m2.metric("Concreto [m³]", f"{ct['concreto_m3']:.1f}")
+                m3.metric("Cuantía [kg/m³]", f"{ct['cuantia_kg_m3']:.0f}")
+                if dp["traslapo"]:
+                    st.caption(f"Traslapo Clase B de la pantalla: {dp['traslapo']:.2f} m sobre la base (C.12.15). Sin "
+                               "desperdicio.")
 
         else:
             encabezado(f"Memoria de cálculo de la etapa {f.etapa + 1}", "muros")
@@ -528,8 +567,15 @@ if f.activo in RESULTADOS:
             if f.valor("tipo") == "voladizo":
                 dd = f.datos()
                 try:
-                    memorias.append(disenar_muro_voladizo(muro, relleno, fundacion, q, kh, kv,
-                                                          MaterialesMuro(fc=dd.fc, fy=dd.fy), franja).resumen())
+                    dm = disenar_muro_voladizo(muro, relleno, fundacion, q, kh, kv,
+                                               MaterialesMuro(fc=dd.fc, fy=dd.fy), franja)
+                    memorias.append(dm.resumen())
+                    dp = despiece_muro(dm, dd.longitud)
+                    memorias.append("\n".join(
+                        [f"DESPIECE DE {dd.longitud:g} m DE MURO"]
+                        + [f"{a['uso']}: {a['requerida']:.2f} m <= {a['disponible']:.2f} m  "
+                           f"{'cumple' if a['cumple'] else 'NO CUMPLE'}  ({a['referencia']})" for a in dp["anclajes"]]
+                        + [tabla_despiece(dp["filas"], dp["cantidades"])]))
                 except ValueError as e:
                     memorias.append(f"Diseño estructural: {e}")
             f.memoria("\n\n".join(memorias), f"Memoria de cálculo del muro, etapa {f.etapa + 1}")

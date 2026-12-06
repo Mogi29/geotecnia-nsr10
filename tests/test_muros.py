@@ -8,6 +8,8 @@ Las pequeñas diferencias vienen de los redondeos del libro; en el ejemplo
 prueba lo impone. Los demás valores se calcularon a mano.
 """
 
+import math
+
 import pytest
 
 from geotecnia_nsr10.estructural.barras import barra_por_metro
@@ -284,3 +286,47 @@ def test_agua_en_la_estabilidad_general():
     assert t.suelo(6.0, -1.0)[2] == pytest.approx(9.81 * 3)
     assert t.suelo(2.2, -1.0)[2] == pytest.approx(9.81 * 2)  # mitad de la base: carga de 1 m
     assert t.suelo(-1.0, 0.5)[2] == 0
+
+
+def test_dentellon():
+    # a mano: phi = 30° (Kp = 3), gamma = 19, c = 10, D = 1.2, k = 0.5
+    datos = (Relleno(18, 32), SueloFundacion(19, 30, 10, 1.2))
+    sin = analizar_muro(MuroVoladizo(4, 0.5, 0.25, 0.40, 1.0, 3.0), *datos)
+    muro = MuroVoladizo(4, 0.5, 0.25, 0.40, 1.0, 3.0, llave=0.5, ancho_llave=0.4)
+    con = analizar_muro(muro, *datos)
+    Pk = (3 * (19 * 1.2 + 19 * 0.25) + 2 * 10 * math.sqrt(3)) * 0.5
+    assert con.Pk == pytest.approx(Pk) and sin.Pk == 0
+    W = 24 * 0.4 * 0.5  # peso del dentellón
+    esperado = (sin.FS_deslizamiento * sin.Fh + W * math.tan(math.radians(20)) + Pk) / sin.Fh
+    assert con.FS_deslizamiento == pytest.approx(esperado)
+    # con el pasivo del frente suma el de toda la altura D + k (Das)
+    assert con.Pp + con.Pk == pytest.approx(0.5 * 3 * 19 * 1.7 ** 2 + 2 * 10 * math.sqrt(3) * 1.7)
+    d = disenar_muro_voladizo(muro, *datos)
+    p1 = 3 * 19 * 1.2 + 2 * 10 * math.sqrt(3)
+    assert d.llave["Vu"] == pytest.approx(1.6 * Pk)
+    assert d.llave["Mu"] == pytest.approx(1.6 * (p1 * 0.125 + 3 * 19 * 0.5 * 0.25 / 3))
+    with pytest.raises(ValueError, match="dentellón"):
+        MuroVoladizo(4, 0.5, 0.25, 0.40, 1.0, 3.0, llave=0.5, x_llave=4.3)
+
+
+def test_despiece_del_muro():
+    from geotecnia_nsr10.muros import despiece_muro
+    muro = MuroVoladizo(4, 0.5, 0.25, 0.40, 1.0, 3.0)
+    d = disenar_muro_voladizo(muro, Relleno(18, 32), SueloFundacion(18, 30, 20, 1.2), 10)
+    r = despiece_muro(d, 10)
+    f = {x["marca"]: x for x in r["filas"]}
+    db, s = d.pantalla["db"], d.pantalla["s"]
+    k = 2.1 if db < 0.0195 else 1.7
+    ld = 420 / (k * math.sqrt(21)) * db
+    assert r["traslapo"] == pytest.approx(1.3 * ld)
+    assert f["P1"]["longitud"] == pytest.approx(12 * db + 0.425 + 1.3 * ld)
+    assert f["P2"]["longitud"] == pytest.approx(3.95)
+    assert f["P2"]["cantidad"] == math.ceil(round(9.9 / s, 9)) + 1
+    assert f["P4"]["longitud"] == pytest.approx(9.9)
+    a = {x["uso"]: x for x in r["anclajes"]}
+    assert a["Arranque de la pantalla en la base"]["requerida"] == pytest.approx(
+        max(0.7 * 0.24 * 420 / math.sqrt(21) * db, 0.15))
+    # concreto: pantalla 4 x (0.25 + 0.40) / 2 y base 4.4 x 0.5, por 10 m
+    assert r["cantidades"]["concreto_m3"] == pytest.approx((1.3 + 2.2) * 10)
+    assert r["cantidades"]["acero_kg"] == pytest.approx(sum(x["peso"] for x in r["filas"]))
+    assert despiece_muro(d, 20)["filas"][3]["forma"] == "con traslapos"

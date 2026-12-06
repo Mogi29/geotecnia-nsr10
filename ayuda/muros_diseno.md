@@ -57,6 +57,21 @@ tercio central.
 - 50 mm en las caras en contacto con el relleno (barras No. 6 y mayores; 40 mm
   con No. 5 y menores).
 
-#### Pendiente
+#### Dentellón
 
-Longitudes de desarrollo y traslapos, juntas, despiece y cantidades del muro.
+Voladizo hacia abajo con el empuje pasivo que aporta al deslizamiento, por 1.6. El
+acero va en la cara delantera y se ancla con gancho en la base.
+
+#### Anclajes, traslapos y despiece
+
+- **Arranques de la pantalla**: gancho de 90° en la base, con la longitud de
+  C.12.5.2 por 0.7 (C.12.5.3 a), y traslapo Clase B (1.3 veces la longitud de
+  desarrollo, C.12.15) sobre la base.
+- **Puntera y talón**: la barra pasa una longitud de desarrollo más allá de la cara
+  de la pantalla. Hacia el extremo va recta si cabe, o con gancho. En el refuerzo
+  superior del talón la longitud se multiplica por 1.3 si hay más de 300 mm de
+  concreto debajo (C.12.2.4).
+- **Cara delantera de la pantalla**: la mitad de la cuantía vertical mínima
+  (C.14.3.2 y C.14.3.4), si la pantalla tiene más de 25 cm.
+- Las barras de más de 12 m llevan traslapos. Las cantidades no incluyen
+  desperdicio, alambre ni juntas.

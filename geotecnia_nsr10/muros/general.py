@@ -56,7 +56,8 @@ class ConjuntoMuro:
             raise ValueError("kh debe estar entre 0 y 1 y la sobrecarga no puede ser negativa")
         if self.fundacion.D >= self.muro.H:
             raise ValueError("El desplante debe ser menor que la altura del muro")
-        self._concreto = [(s.poligono, s.gamma) for s in self.muro.secciones_concreto()]
+        self._concreto = [(s.poligono, s.gamma) for s in self.muro.secciones_concreto()
+                          if s.nombre != "Dentellón"]  # bajo la base se pesa como suelo
 
     def _tramos(self, x: float) -> list[tuple[float, float, float]]:
         """Materiales sobre y = 0 en la vertical x: (y inferior, y superior, gamma)."""
@@ -92,6 +93,9 @@ class ConjuntoMuro:
     def columna(self, x: float, y: float) -> tuple[float, float]:
         if -1e-9 <= x <= self.muro.B + 1e-9 and y > 1e-9:
             raise ValueError("El círculo corta el muro")
+        k = getattr(self.muro, "llave", 0.0)
+        if k > 0 and self.muro.llave_x <= x <= self.muro.llave_x + self.muro.ancho_llave and y > -k + 1e-9:
+            raise ValueError("El círculo corta el dentellón")
         f = self.fundacion
         tramos = self._tramos(x)
         if y < 0:
@@ -126,7 +130,9 @@ class ConjuntoMuro:
     def puntos_de_paso(self) -> list[tuple[float, float]]:
         # los círculos críticos rozan el extremo del talón o de la puntera, o bajan más
         H, B = self.muro.H, self.muro.B
-        return [(0.0, 0.0)] + [(B, -d * H) for d in (0.0, 0.1, 0.25, 0.5, 0.75, 1.0)]
+        k = getattr(self.muro, "llave", 0.0)
+        llave = [(self.muro.llave_x, -k), (self.muro.llave_x + self.muro.ancho_llave, -k)] if k > 0 else []
+        return [(0.0, 0.0)] + llave + [(B, -d * H) for d in (0.0, 0.1, 0.25, 0.5, 0.75, 1.0)]
 
 
 def estabilidad_general(muro, relleno: Relleno, fundacion: SueloFundacion, sobrecarga: float = 0.0,

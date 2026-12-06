@@ -76,6 +76,9 @@ class MuroVoladizo:
     puntera: float  # de la cara delantera de la base a la cara delantera de la pantalla [m]
     talon: float  # de la cara trasera de la pantalla al extremo de la base [m]
     gamma_concreto: float = 24.0
+    llave: float = 0.0  # profundidad del dentellón bajo la base [m]; 0 = sin dentellón
+    ancho_llave: float = 0.30  # ancho del dentellón [m]
+    x_llave: float | None = None  # cara delantera del dentellón; None = bajo la cara delantera de la pantalla
 
     tipo = "voladizo"
 
@@ -87,6 +90,14 @@ class MuroVoladizo:
             raise ValueError("La corona no puede ser más gruesa que el arranque de la pantalla")
         if self.puntera < 0 or self.talon <= 0:
             raise ValueError("La puntera debe ser >= 0 y el talón > 0")
+        if self.llave < 0 or self.ancho_llave <= 0:
+            raise ValueError("El dentellón necesita profundidad >= 0 y ancho > 0")
+        if self.llave > 0 and not (0 <= self.llave_x and self.llave_x + self.ancho_llave <= self.B + 1e-9):
+            raise ValueError("El dentellón debe quedar dentro del ancho de la base")
+
+    @property
+    def llave_x(self) -> float:
+        return self.puntera if self.x_llave is None else self.x_llave
 
     @property
     def B(self) -> float:
@@ -106,14 +117,21 @@ class MuroVoladizo:
         p, tb, tc, hb, H = self.puntera, self.espesor_pantalla, self.corona, self.espesor_base, self.H
         pantalla = ((p, hb), (p + tb, hb), (p + tb, H), (p + tb - tc, H))
         base = ((0.0, 0.0), (self.B, 0.0), (self.B, hb), (0.0, hb))
-        return [Seccion("Pantalla", pantalla, self.gamma_concreto, "concreto"),
-                Seccion("Base", base, self.gamma_concreto, "concreto")]
+        secciones = [Seccion("Pantalla", pantalla, self.gamma_concreto, "concreto"),
+                     Seccion("Base", base, self.gamma_concreto, "concreto")]
+        if self.llave > 0:
+            x1, x2, k = self.llave_x, self.llave_x + self.ancho_llave, self.llave
+            secciones.append(Seccion("Dentellón", ((x1, -k), (x2, -k), (x2, 0.0), (x1, 0.0)),
+                                     self.gamma_concreto, "concreto"))
+        return secciones
 
     def contorno(self) -> list[Punto]:
         """Contorno exterior del concreto (para dibujar)."""
         p, tb, tc, hb, H, B = (self.puntera, self.espesor_pantalla, self.corona,
                                self.espesor_base, self.H, self.B)
-        return [(0.0, 0.0), (B, 0.0), (B, hb), (p + tb, hb), (p + tb, H),
+        x1, x2, k = self.llave_x, self.llave_x + self.ancho_llave, self.llave
+        llave = [(x1, 0.0), (x1, -k), (x2, -k), (x2, 0.0)] if k > 0 else []
+        return [(0.0, 0.0), *llave, (B, 0.0), (B, hb), (p + tb, hb), (p + tb, H),
                 (p + tb - tc, H), (p, hb), (0.0, hb)]
 
     def x_cara_delantera(self, y: float) -> float:

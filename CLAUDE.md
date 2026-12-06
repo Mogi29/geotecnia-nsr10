@@ -10,7 +10,7 @@ Librería en Python para el diseño geotécnico según la **NSR-10**, organizada
 
 ```bash
 pip install -e ".[app,dev]"    # instalación en modo editable
-pytest -v                      # 237 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
+pytest -v                      # 239 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
 streamlit run app.py           # interfaz web en http://localhost:8501
 python ejemplos/ejemplo_basico.py
 python ejemplos/ejemplo_perfil.py
@@ -265,10 +265,11 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 47. Taludes: sobrecargas en la corona y sismo seudoestático
 48. Muros: estabilidad general del conjunto muro-terreno
 49. Muros: agua en el relleno
+50. Muros: dentellón, anclajes, traslapos y despiece
 
 ## Pendientes, en orden sugerido
 
-1. **Muros:** longitudes de desarrollo, traslapos, despiece y cantidades (reusar `estructural/despiece.py`); llave de cortante.
+1. **Muros:** nada pendiente.
 2. **Taludes:** nivel freático inclinado (las sobrecargas y el sismo ya están). Luego probabilidad de falla con Monte Carlo (Phoon).
 3. **Memoria en PDF** (la descarga en .txt y Word ya está) y memoria en taludes y empujes, que no tienen.
 4. **Demo en Streamlit Community Cloud** (share.streamlit.io). El usuario conecta su cuenta.

@@ -24,6 +24,12 @@ sobrecarga encima y la componente vertical de los empujes en el trasdós
 virtual, contra la presión de contacto; el cortante se toma en la cara de
 la pantalla, porque allí el apoyo no comprime el talón.
 
+Dentellón: voladizo hacia abajo con el empuje pasivo que moviliza (el mismo de
+la verificación de deslizamiento) multiplicado por 1.6, con tracción en la cara
+delantera.
+
+Longitudes de anclaje y despiece en muros.despiece.
+
 Con agua en el relleno, el empuje del agua y la subpresión entran en H. La
 presión de contacto de la base es la efectiva más la subpresión.
 
@@ -39,7 +45,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from ..empujes import SobrecargaFranja
+from ..empujes import SobrecargaFranja, kp_rankine
 from ..estructural.barras import BARRAS, barra_por_metro, separacion_maxima
 from ..estructural.concreto import MPA_A_KPA, PHI_CORTANTE, acero_flexion, cuantia_minima
 from ..suelo.perfil import GAMMA_W
@@ -132,17 +138,19 @@ class DisenoMuro:
     reparticion_base: dict
     presiones: dict
     avisos: list[str] = field(default_factory=list)
+    llave: dict | None = None
+    vertical_delantero: dict | None = None  # None si la pantalla lleva una sola capa
 
     @property
     def cumple(self) -> bool:
-        partes = [self.pantalla, self.talon] + ([self.puntera] if self.puntera else [])
+        partes = [p for p in (self.pantalla, self.talon, self.puntera, self.llave) if p]
         return all(p.get("cumple", False) for p in partes)
 
     def resumen(self) -> str:
         m, mat = self.muro, self.materiales
         lineas = [f"DISEÑO ESTRUCTURAL DEL MURO EN VOLADIZO (f'c = {mat.fc:g} MPa, fy = {mat.fy:g} MPa)"]
         for nombre, p in (("Pantalla (cara trasera)", self.pantalla), ("Puntera (cara inferior)", self.puntera),
-                          ("Talón (cara superior)", self.talon)):
+                          ("Talón (cara superior)", self.talon), ("Dentellón (cara delantera)", self.llave)):
             if p is None:
                 continue
             if "barra" not in p:
@@ -155,6 +163,10 @@ class DisenoMuro:
         h = self.horizontal
         lineas.append(f"Pantalla, refuerzo horizontal (C.14.3.3, cuantía {h['rho']:.4f}): "
                       f"{h['As']:.0f} mm2/m -> {h['barra']} c/{h['s'] * 100:.1f} cm {h['caras']}")
+        v = self.vertical_delantero
+        if v is not None:
+            lineas.append(f"Pantalla, refuerzo vertical de la cara delantera (C.14.3.2 y C.14.3.4): "
+                          f"{v['As']:.0f} mm2/m -> {v['barra']} c/{v['s'] * 100:.1f} cm")
         r = self.reparticion_base
         lineas.append(f"Base, refuerzo de repartición (C.7.12.2.1): {r['As']:.0f} mm2/m -> "
                       f"{r['barra']} c/{r['s'] * 100:.1f} cm")
@@ -216,6 +228,23 @@ def disenar_muro_voladizo(muro: MuroVoladizo, relleno: Relleno, fundacion: Suelo
     horizontal = {"rho": rho, "As": As_h, **sel,
                   "caras": "en cada cara" if dos_caras else "en una capa"}
 
+    # cara delantera: la mitad de la cuantía vertical mínima (C.14.3.2 y C.14.3.4 a)
+    vertical = None
+    if dos_caras:
+        As_v = (0.0012 if mat.fy >= 420 else 0.0015) * t_medio * 1e6 / 2
+        vertical = {"As": As_v, **barra_por_metro(As_v, t_medio, barras=("#4", "#5"))}
+
+    # dentellón
+    d_llave = None
+    if muro.llave > 0:
+        f2, kl, Kp = fundacion, muro.llave, kp_rankine(fundacion.phi)
+        g2 = f2.gamma_bajo_agua - GAMMA_W if relleno.hw > 0 else f2.gamma
+        p1 = Kp * f2.gamma * f2.D + 2 * f2.c * math.sqrt(Kp)  # pasivo en la cara inferior de la base
+        p2 = p1 + Kp * g2 * kl
+        d_llave = disenar_franja(1.6 * (p1 * kl ** 2 / 2 + (p2 - p1) * kl ** 2 / 3), 1.6 * (p1 + p2) / 2 * kl,
+                                 muro.ancho_llave, mat.rec_base_inferior, mat.fc, mat.fy)
+        d_llave["combinacion"] = "1.6H"
+
     # ---------------- base: presión de contacto mayorada
     presiones, cargas_combo = {}, {}
     for nombre, f in combos.items():
@@ -274,4 +303,4 @@ def disenar_muro_voladizo(muro: MuroVoladizo, relleno: Relleno, fundacion: Suelo
     reparticion = {"rho": rho_t, "As": As_r, **barra_por_metro(As_r, hb, barras=("#4", "#5", "#6"))}
 
     return DisenoMuro(muro, mat, d_pantalla, horizontal, d_puntera, d_talon, reparticion, presiones,
-                      avisos)
+                      avisos, d_llave, vertical)
