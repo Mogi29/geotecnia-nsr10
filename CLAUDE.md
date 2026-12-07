@@ -10,7 +10,7 @@ Librería en Python para el diseño geotécnico según la **NSR-10**, organizada
 
 ```bash
 pip install -e ".[app,dev]"    # instalación en modo editable
-pytest -v                      # 263 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
+pytest -v                      # 270 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
 streamlit run app.py           # interfaz web en http://localhost:8501
 python ejemplos/ejemplo_basico.py
 python ejemplos/ejemplo_perfil.py
@@ -79,6 +79,7 @@ geotecnia_nsr10/
                          comprobación con Matlock y Reese o con la viga semi-infinita (Hetényi)
     cpt.py               capacidad_lcpc (Bustamante y Gianeselli), solo para comparar
     curvas_py.py         analisis_py: API en arena, Matlock en arcilla, rigidez secante sobre analisis_lateral
+    puntal_tensor.py     revisar_puntal_tensor(ResultadoDado): Apéndice C-A, informativa (no entra en cumple)
     grupo.py             GrupoPilotes (n1 × n2, separación s); eficiencias (Das, Tabla 11.17 y Ec. 11.118);
                          bloque con Nc* de la Figura 11.41 digitalizada; capacidad_grupo (H.4.4.1);
                          cargas_en_pilotes (dado rígido); asentamiento del grupo (Vesić, Meyerhof con SPT,
@@ -88,6 +89,7 @@ geotecnia_nsr10/
     dado.py              cargas_por_pilote; disenar_dado (C.15: punzonamiento de la columna y del pilote,
                          cortante con C.15.5.4, flexión, despiece); disenar_pilote (C.15.11, Tabla C.15.11-1)
   estructural/           concreto reforzado, reutilizable en muros y dados de pilotes
+    columna.py           curva_interaccion (circular y cuadrada) y transferencia_base (C.15.8)
     concreto.py          punzonamiento (interna/borde/esquinera), cortante en una dirección,
                          flexión (Whitney, et >= 0.005), acero mínimo, banda central;
                          resistencia_dos_direcciones y resistencia_una_direccion (Vc, también para el dado)
@@ -272,6 +274,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 52. Pantallas: estabilidad general, sifonamiento y tirante
 53. Licuación: Idriss y Boulanger, asentamiento y corrimiento lateral
 54. Pilotes: tracción, LCPC, estrato débil bajo la punta y curvas p-y
+55. Pilotes: flexocompresión, punzonamiento combinado, puntal-tensor y base de la columna (C.15.8)
 
 ## Pendientes, en orden sugerido
 
@@ -279,12 +282,12 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 2. **Taludes:** agua libre sobre el terreno (embalse).
 3. **Memoria en PDF** (la descarga en .txt y Word ya está) y memoria en taludes y empujes, que no tienen.
 4. **Demo en Streamlit Community Cloud** (share.streamlit.io). El usuario conecta su cuenta.
-5. **Licuación:** completa (SPT y CPT); Idriss y Boulanger solo con el SPT. Los grupos de pilotes, el dado y el diseño estructural del pilote ya están; faltan en pilotes: flexocompresión del pilote con la carga lateral (C.15.11.4), dado con puntal-tensor (Apéndice C-A), punzonamiento combinado de pilotes cercanos y C.15.8.
+5. **Licuación y pilotes:** nada pendiente. La flexocompresión del pilote usa solo la dirección x del método de resortes.
 6. **CPT:** nada pendiente.
 7. **Modo revisión** de zapatas: el usuario ingresa B, L, h y el refuerzo, y la herramienta solo verifica.
 8. Capacidad portante en suelos estratificados (Meyerhof y Hanna); redimensionar B por asentamiento.
 9. Zapatas medianeras y esquineras: punzonamiento de borde con C.11.11.7 y presiones con la columna excéntrica.
-10. Cuadro de varias zapatas con exportación a Excel; unidades tonf y kgf/cm²; transferencia de fuerzas en la base de la columna (C.15.8); presión trapezoidal real en el diseño; zapatas medianeras y combinadas.
+10. Cuadro de varias zapatas con exportación a Excel; unidades tonf y kgf/cm²; presión trapezoidal real en el diseño; zapatas medianeras y combinadas.
 
 ## Ruta de aprendizaje acordada
 

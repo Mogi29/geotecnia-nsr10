@@ -51,6 +51,9 @@ La interfaz web reúne los módulos en un menú lateral y trae una ayuda en tres
 | Grupos de pilotes: cargas y asentamiento | Reparto con el dado rígido; asentamiento elástico de Vesić, Meyerhof (SPT) o CPT; consolidación con la carga a 2L/3 repartida 2:1 | NSR-10 H.4.4.1, H.4.8.4 y H.4.9; Das, cap. 11 |
 | Grupos de pilotes: método de resortes | Dado rígido (u, w, giro) sobre pilotes como vigas sobre resortes de Winkler y resorte axial kv = Q/se; N, H y M en cada cabeza y momento máximo en el fuste | Elementos finitos propios (`pilotes/lateral.py`) |
 | Dado sobre pilotes | Punzonamiento de la columna y del pilote más exigido (interior, de borde o de esquina), cortante con la fracción de cada reacción, flexión en la cara de la columna y anclaje del refuerzo del pilote | NSR-10 C.15.2.3, C.15.5.4, C.15.7, C.15.11.2 |
+| Base de la columna (zapatas y dados) | Aplastamiento, espigas de al menos 0.005 Ag y su desarrollo a compresión | NSR-10 C.15.8, C.10.14.1 y C.12.3 |
+| Dado con puntal-tensor (revisión) | Ángulo, puntales, nodo de la columna y tensores | NSR-10 C.15.5.3 y Apéndice C-A |
+| Pilote: flexocompresión | Diagrama de interacción de la sección circular o cuadrada, con el momento del método de resortes | NSR-10 C.15.11.4 y C.10.3 |
 | Pilote: diseño estructural | Esfuerzos axiales máximos, tracción por sismo, cuantía, longitud del refuerzo y estribos (vaciado en sitio o prefabricado) | NSR-10 C.15.11 y Tabla C.15.11-1 |
 | Dimensionamiento en planta | Cargas de servicio, presión admisible efectiva `q_adm − γ·Df`, presiones trapezoidales con momentos; con excentricidad grande, contacto parcial sin tracción (exacto en una dirección, numérico en dos) si se acepta con `Opciones(contacto_min=...)` | — |
 | Combinaciones últimas | 1.4D y 1.2D + 1.6L | NSR-10 B.2.4 |
@@ -450,6 +453,8 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Eficiencias de un grupo de 3 × 3, D = 0.4 m, s = 1.2 m | Converse-Labarre 0.727, Los Angeles 0.792, Seiler y Keeney 0.709, bloque 0.990 | Das, Tabla 11.17, cálculo manual |
 | Dado rígido de 3 × 2 pilotes, s = 1.5 m, P = 1800 kN, Mx = 270 y My = 135 kN·m | Carga máxima 375 kN y mínima 225 kN | Cálculo manual |
 | Dado de 2 × 2 pilotes de 0.5 m, s = 1.5 m, PD = 1200, PL = 600 kN, f'c = 28 MPa | B = L = 2.50 m, h = 0.65 m (con 0.60 m falla el punzonamiento), Mu = 600 kN·m por dirección | Cálculo manual |
+| Sección de 0.40 × 0.40 m, 4 #8, f'c = 28 MPa, eje neutro a 0.20 m | φPn = 1049 kN, φMn = 199 kN·m | Cálculo manual |
+| Base de una columna de 0.40 × 0.40 m, f'c = 21 MPa | φPn = 1856 kN en la columna y 3713 kN en la zapata; 800 mm² de espigas | Cálculo manual |
 | Pilote vaciado en sitio de 0.5 m, L = 15 m, DMO | 5 barras #5, refuerzo en 7.50 m, estribos #3 cada 75 mm en los 1.20 m superiores | NSR-10 Tabla C.15.11-1 |
 
 ```bash
@@ -494,6 +499,7 @@ geotecnia_nsr10/
     grupo.py             grupos: eficiencia, bloque, capacidad (H.4.4.1), reparto y asentamiento
     resortes.py          grupo por el método de resortes: dado rígido sobre vigas de Winkler
     cpt.py               capacidad con el CPT (LCPC)
+    puntal_tensor.py     revisión del dado con el Apéndice C-A
     curvas_py.py         carga lateral con curvas p-y
     dado.py              diseño del dado sobre pilotes y diseño estructural del pilote (C.15)
   superficiales/         cimentaciones superficiales
@@ -522,11 +528,11 @@ utilidades_app.py        tabla de estratos, colores y tablas de resultados comun
 - `d` es el promedio de las dos capas de refuerzo.
 - El diseño completo es para columna centrada (interna). El punzonamiento para columnas de borde y esquineras ya está disponible en `concreto.punzonamiento(..., posicion=...)`, sin la transferencia de momento por excentricidad del cortante (C.11.11.7); se integrará con las zapatas medianeras.
 - Los asentamientos solo se calculan con `perfil=`: inmediato si los estratos de la zona de influencia tienen `E`, y por consolidación si hay estratos con `Cc`. Se usa la presión de servicio q = P/(B·L) + γ_prom·Df y se verifican contra `Opciones(asentamiento_max=...)` si se da. No hay asentamiento diferencial entre zapatas.
-- **Todavía no se verifican** la transferencia de fuerzas en la base de la columna (C.15.8) ni las solicitaciones sísmicas o de vigas de amarre.
+- **Todavía no se verifican** las solicitaciones sísmicas o de vigas de amarre.
 - **Muros:** relleno drenado por defecto (H.6.5 pide drenes y filtros); con agua (`Relleno(hw=...)`) se suman su empuje y la subpresión, con el agua delante del muro al nivel de la base. Estratos horizontales bajo la base y empuje activo. El deslizamiento se verifica sin el empuje pasivo (H.6.7 b); el FS con pasivo solo se informa. La sobrecarga sobre el talón no se cuenta como estabilizante. En el muro de gravedad no se cuenta el suelo sobre la cara trasera. La estabilidad general (círculos bajo la base) supone la fundación uniforme hasta una profundidad H. El dentellón aporta solo el pasivo entre la base y su punta. El despiece no incluye desperdicio ni juntas.
 - **Taludes:** nivel freático horizontal o línea piezométrica dada por el usuario, sin agua libre sobre el terreno; la probabilidad de falla usa el círculo crítico de los valores medios y no tiene variabilidad espacial; sobrecargas solo en la corona; sismo con kh, sin coeficiente vertical ni exceso de presión de poros.
 - **Pilotes:** la relación entre la fricción a tracción y a compresión la da el usuario (0.75 por defecto) y el peso del pilote no se divide por un factor de seguridad. El método LCPC solo se usa para comparar. El plano neutro de la fricción negativa lo da el usuario, y en ese tramo se usa la misma fricción unitaria del fuste. En el asentamiento la carga se reparte entre punta y fuste en proporción a Qp y Qs (conservador para la punta). Con k lineal, si la carga es grande el suelo cerca de la superficie plastifica y el desplazamiento real es mayor: para eso están las curvas p-y, de carga estática y sin efecto de grupo.
-- **Grupos de pilotes:** grupos rectangulares de n1 × n2 pilotes iguales, con la misma separación en las dos direcciones, y dado rígido; el diseño estructural del pilote, y por eso la página, es solo para pilotes de concreto. La eficiencia se aplica al grupo completo, no a subgrupos. La carga de arrastre del grupo es n Qn (conservador). En suelos con fricción el bloque usa la fricción unitaria y la qp del pilote. El asentamiento elástico es el mayor de los métodos calculados y se suma al de consolidación. El dado se diseña con C.11.11 y C.15.5.4 (no con el modelo puntal-tensor del Apéndice C-A), con reacciones mayoradas solo de las cargas de la columna; no se revisan el punzonamiento combinado de dos pilotes cercanos ni la transferencia en la base de la columna (C.15.8). Del pilote se revisan los esfuerzos axiales y el refuerzo mínimo de C.15.11; la flexión por carga lateral (C.15.11.4) se diseña aparte.
+- **Grupos de pilotes:** grupos rectangulares de n1 × n2 pilotes iguales, con la misma separación en las dos direcciones, y dado rígido; el diseño estructural del pilote, y por eso la página, es solo para pilotes de concreto. La eficiencia se aplica al grupo completo, no a subgrupos. La carga de arrastre del grupo es n Qn (conservador). En suelos con fricción el bloque usa la fricción unitaria y la qp del pilote. El asentamiento elástico es el mayor de los métodos calculados y se suma al de consolidación. El dado se diseña con C.11.11 y C.15.5.4, con reacciones mayoradas solo de las cargas de la columna; el modelo puntal-tensor del Apéndice C-A es una revisión aparte, con el brazo en 0.9d. La flexocompresión del pilote (C.15.11.4) usa el momento del método de resortes en la dirección x.
 - **Licuación:** método simplificado con el SPT o el CPT para terreno plano (sin Kα); el asentamiento y el corrimiento lateral son estimaciones en terreno libre (Idriss y Boulanger, 2008; Zhang et al., 2004). No evalúa los suelos finos cohesivos, que la NSR-10 pide revisar con IP, wn y LL.
 
 Esta herramienta es de apoyo académico y profesional. Los resultados deben ser revisados por un ingeniero responsable.
@@ -572,7 +578,7 @@ Módulos geotécnicos planeados, en orden:
 - [x] Grupos de pilotes: eficiencia, falla en bloque, reparto de cargas en el dado y asentamiento del grupo
 - [x] Diseño estructural del pilote y del dado
 - [x] Pilotes: curvas p-y, tracción, LCPC con el CPT y estrato débil bajo la punta
-- [ ] Pilotes: flexocompresión del pilote y dado con puntal-tensor
+- [x] Pilotes: flexocompresión, punzonamiento de pilotes cercanos, puntal-tensor en el dado y base de la columna (C.15.8)
 - [x] Potencial de licuación con el SPT (Youd et al., 2001; NSR-10 H.7.4)
 - [x] Licuación con el CPT (Robertson y Wride, 1998)
 - [x] Licuación: Idriss y Boulanger (2008), asentamiento y corrimiento lateral

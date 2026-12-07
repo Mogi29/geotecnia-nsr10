@@ -18,7 +18,8 @@ cumple:
   $d/2$ de sus caras y $\alpha_s = 40$.
 - **Punzonamiento del pilote** más exigido: la sección a $d/2$ de un cuadrado
   con la misma área del pilote, recortada por los bordes del dado. El pilote
-  queda interior, de borde o de esquina, con $\alpha_s$ = 40, 30 o 20.
+  queda interior, de borde o de esquina. Si las secciones de dos pilotes vecinos
+  se traslapan, se revisa también la que encierra a los dos, con $\alpha_s$ = 40, 30 o 20.
 - **Cortante en una dirección** (C.11.2.1.1), en una sección a $d$ de la cara
   de la columna, en cada dirección.
 - **Flexión** en la cara de la columna con el momento de los pilotes que
@@ -34,7 +35,9 @@ $$\text{fracción} = \frac{1}{2} + \frac{\text{distancia del centro a la secció
 a menos de dos veces la altura entre la cara superior del dado y la cabeza de
 los pilotes, medida desde el eje de la columna, el dado se diseña con el
 modelo puntal-tensor del Apéndice C-A o con C.11.11 y C.15.5.4. La aplicación usa siempre la segunda opción, que la norma
-acepta para cualquier dado, y lo avisa.
+acepta para cualquier dado, y muestra la primera como revisión: puntales rectos de la
+columna a cada pilote con $z = 0.9d$, ángulo de al menos 25°, resistencia
+$0.75\times 0.85(0.6\lambda)f'_c$ en el extremo de abajo y tensores con $A_s = T/(0.75f_y)$.
 
 **Refuerzo inferior**: barras que cumplen el $A_s$ de flexión y el mínimo
 0.0018 $b\,h$ con su separación máxima; en dados rectangulares, las barras de
@@ -44,7 +47,10 @@ longitudinal del pilote se ancla en el dado con la longitud de desarrollo a
 tracción (C.15.11.2): la aplicación revisa que quepa recto o con gancho en la
 altura disponible.
 
-Pendiente: la transferencia de fuerzas en la base de la columna (C.15.8).
+**Base de la columna** (C.15.8): el aplastamiento resiste
+$0.65\times 0.85f'_cA_1$ en la columna y hasta $\sqrt{A_2/A_1} \le 2$ veces más en el dado
+(C.10.14.1). La unión lleva al menos $0.005A_g$ de acero (C.15.8.2.1), anclado con la
+longitud de desarrollo a compresión $\ell_{dc}$ (C.12.3).
 
 #### Diseño estructural del pilote (C.15.11)
 
@@ -87,5 +93,8 @@ muestra la resistencia axial máxima de una columna corta con estribos
 
 $$\phi P_{n,max} = 0.75\,\phi\left[0.85\,f'_c\,(A_g - A_{st}) + f_y A_{st}\right], \qquad \phi = 0.65$$
 
-La flexión por cargas laterales o sismo (C.15.11.4) se diseña aparte con los
-momentos del análisis de carga lateral (página de pilotes).
+**Flexión por cargas laterales** (C.15.11.4): el momento y el cortante mayores del método
+de resortes, por el factor de carga de ese cuadro, se revisan con la carga axial mayor
+(1.2D + 1.6L o con sismo) y la menor (0.9D − E). El diagrama de interacción sale de la
+compatibilidad de deformaciones, con $\phi$ de 0.65 a 0.90 (C.9.3.2.2); si no alcanza se
+agregan barras. En el cortante, $d = 0.8D$ (C.11.2.3). El momento es solo el de la dirección x.

@@ -17,6 +17,7 @@ from .grupo import (EFICIENCIAS, GrupoPilotes, ResultadoGrupo, asentamiento_grup
                     asentamiento_grupo_meyerhof, asentamiento_grupo_vesic, capacidad_bloque, capacidad_grupo,
                     cargas_en_pilotes, consolidacion_grupo, eficiencia_bloque, eficiencia_converse_labarre,
                     eficiencia_los_angeles, eficiencia_seiler_keeney, eficiencias, nc_bloque)
+from .puntal_tensor import resumen_puntal_tensor, revisar_puntal_tensor
 from .lateral import CABEZAS, NH_DAS, ResultadoLateral, analisis_lateral
 
 __all__ = ["AsentamientoPilote", "CABEZAS", "CONDICIONES", "CONSTRUCCION", "DISIPACION", "EFICIENCIAS",
@@ -30,4 +31,4 @@ __all__ = ["AsentamientoPilote", "CABEZAS", "CONDICIONES", "CONSTRUCCION", "DISI
            "eficiencia_bloque", "eficiencia_converse_labarre", "eficiencia_los_angeles",
            "eficiencia_seiler_keeney", "eficiencias", "factor_lambda", "fraccion_cortante", "friccion_spt",
            "k_lateral", "modulo_concreto", "n_sigma_vesic", "nc_bloque", "nc_vesic", "nq_meyerhof",
-           "punta_meyerhof", "punta_spt", "punta_vesic", "repartir_carga", "rigidez_arcilla"]
+           "punta_meyerhof", "punta_spt", "punta_vesic", "repartir_carga", "resumen_puntal_tensor", "revisar_puntal_tensor", "rigidez_arcilla"]

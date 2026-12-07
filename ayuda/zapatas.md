@@ -37,6 +37,14 @@ La zapata debe cumplir $q_{max} \le q_{ef}$ y tener en contacto al menos el
 porcentaje elegido del área (criterio del diseñador). La presión última de
 las combinaciones mayoradas también se calcula sin tracción.
 
+#### Base de la columna (C.15.8)
+
+La carga mayorada pasa a la zapata por aplastamiento: $0.65\times 0.85f'_cA_1$ en la columna
+y esa misma resistencia por $\sqrt{A_2/A_1} \le 2$ en la zapata (C.10.14.1). La unión lleva al
+menos $0.005A_g$ de acero (C.15.8.2.1) y lo que el aplastamiento no alcance. Esas espigas
+deben caber con su longitud de desarrollo a compresión $\ell_{dc}$ (C.12.3), así que a
+veces son las que definen la altura $h$. Se usa el mismo $f'_c$ en la columna y en la zapata.
+
 #### Punzonamiento (C.11.11.2.1)
 
 Sección crítica a d/2 de la cara de la columna, de perímetro $b_0$. Con

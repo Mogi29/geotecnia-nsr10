@@ -50,11 +50,13 @@ texto del reglamento.
 | C.14.3.5 | Separación del refuerzo de muros: no más de 3 veces el espesor ni 450 mm |
 | C.15.2.3 | Zapatas sobre pilotes: la reacción de cada pilote se concentra en su centro |
 | C.15.4.4.2 | Refuerzo en banda central de zapatas rectangulares |
+| C.15.8, C.10.14.1 y C.12.3 | Base de la columna: aplastamiento, acero mínimo de 0.005 Ag y longitud de desarrollo a compresión |
+| C-A.2 a C-A.5 | Revisión del dado con puntal-tensor |
 | C.15.5.3 y C.15.5.4 | Dados con pilotes cerca de la columna: puntal-tensor (Apéndice C-A) o C.11.11 con C.15.5.4; parte de la reacción de un pilote que produce cortante, según su distancia a la sección ($d_p/2$) |
 | C.15.7 | Altura mínima sobre el refuerzo inferior: 300 mm en zapatas sobre pilotes |
 | C.15.11.2 | El refuerzo longitudinal del pilote se ancla en el dado |
 | C.15.11.3 (Ec. C.15-2 a C.15-6) | Esfuerzos axiales máximos en pilotes: 0.25, 0.35, 0.33 y 0.35 $f'_c A_g$; tracción por sismo con $0.9 f_y A_{st}$ |
-| C.15.11.4 | Flexión del pilote con los momentos del estudio geotécnico |
+| C.15.11.4 | Flexocompresión del pilote con el momento del método de resortes |
 | Tabla C.15.11-1 | Cuantía, longitud del refuerzo y estribos mínimos de pilotes vaciados en sitio (DMI, DMO y DES) |
 | C.15.11.5.4 | Pilotes prefabricados de concreto reforzado: cuantía 0.01, estribos y $f'_c$ de 21 MPa antes del hincado; espiral en DES |
 | C.21.12.4.4 | DES: confinamiento del pilote en los 5D superiores, no menos de 1.8 m bajo el dado |

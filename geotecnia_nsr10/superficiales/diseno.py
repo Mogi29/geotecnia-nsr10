@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from ..asentamientos import asentamiento_consolidacion, asentamiento_schmertmann
-from ..estructural import barras, concreto, despiece
+from ..estructural import barras, columna as seccion_columna, concreto, despiece
 from ..suelo import PerfilSuelo
 from .capacidad import ParametrosSuelo, capacidad_portante, capacidad_portante_perfil
 from .dimensionamiento import dimensionar_planta, plano_presiones, presiones_suelo
@@ -99,6 +99,7 @@ class ResultadoZapata:
     cantidades: Optional[dict] = None
     avisos: list = field(default_factory=list)
     asentamientos: Optional[dict] = None
+    transferencia: Optional[dict] = None
 
     @property
     def cumple(self) -> bool:
@@ -106,6 +107,8 @@ class ResultadoZapata:
                     self.flexion_x, self.flexion_y] + [f["anclaje"] for f in self.despiece]
         if self.asentamientos and self.asentamientos["cumple"] is not None:
             chequeos.append(self.asentamientos)
+        if self.transferencia:
+            chequeos.append(self.transferencia)
         return all(c["cumple"] for c in chequeos)
 
     def tabla_despiece(self) -> str:
@@ -161,6 +164,8 @@ class ResultadoZapata:
                 f"{b['ancho_banda']:.2f} m -> {ref(b['refuerzo_banda'])}; "
                 f"en cada franja exterior: {ref(b['refuerzo_exterior'])}"
             )
+        if self.transferencia:
+            lineas.append(seccion_columna.texto_transferencia(self.transferencia))
         for f in self.despiece:
             a = f["anclaje"]
             lineas.append(f"Anclaje {f['marca']} ({f['barra']}): disponible {a['disponible']:.2f} m, "
@@ -326,7 +331,6 @@ def disenar_zapata(
         avisos.append("Zapata rectangular: distribuir el acero corto según C.15.4.4.2 (ver banda).")
     if any(not f["anclaje"]["cumple"] for f in e["filas"]):
         avisos.append("Anclaje insuficiente: usar barras de menor diámetro o aumentar la zapata.")
-    avisos.append("Pendiente: transferencia de fuerzas en la base de la columna (C.15.8).")
 
     asent = None
     if perfil is not None:
@@ -337,7 +341,7 @@ def disenar_zapata(
                            qu=e["qu"], punzonamiento=e["pz"], cortante_x=e["vx"], cortante_y=e["vy"],
                            flexion_x=e["fx"], flexion_y=e["fy"], refuerzo_x=e["rx"], refuerzo_y=e["ry"],
                            banda=e["banda"], geotecnia=geo, despiece=e["filas"], cantidades=e["cant"],
-                           avisos=avisos, asentamientos=asent)
+                           avisos=avisos, asentamientos=asent, transferencia=e["transferencia"])
 
 
 def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
@@ -346,11 +350,15 @@ def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
     combinacion, qu = _presion_ultima(cargas, B, L)
     planos = _planos_ultimos(cargas, B, L)
 
+    Pu_max = max(Pu for Pu, *_ in planos)
     db = barras.BARRAS[opciones.barra_supuesta][0]
     h = opciones.h_inicial
     while h <= h_max + 1e-9:
         d, pz, vx, vy, fx, fy = _chequear(h, db, B, L, columna, materiales, opciones, planos)
-        ok = (d >= 0.15 and pz["cumple"] and vx["cumple"] and vy["cumple"]
+        tb = seccion_columna.transferencia_base(Pu_max, columna.c1, columna.c2, B, L, h,
+                                                h - opciones.recubrimiento - 2 * db, materiales.fc, materiales.fy,
+                                                lam=materiales.lam)
+        ok = (d >= 0.15 and tb["cumple"] and pz["cumple"] and vx["cumple"] and vy["cumple"]
               and fx["cumple"] and fy["cumple"])
         if ok:
             rx = barras.seleccionar_barras(fx["As"], L, h, opciones.recubrimiento)
@@ -395,7 +403,7 @@ def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
              + filas_direccion("Y", ry, L, columna.c2, L < B))
     cant = despiece.cantidades(filas, B, L, h)
     return {"combinacion": combinacion, "qu": qu, "h": h, "d": d, "pz": pz, "vx": vx, "vy": vy,
-            "fx": fx, "fy": fy, "rx": rx, "ry": ry, "banda": banda, "filas": filas, "cant": cant}
+            "fx": fx, "fy": fy, "rx": rx, "ry": ry, "banda": banda, "filas": filas, "cant": cant, "transferencia": tb}
 
 
 def _asentamientos(perfil: PerfilSuelo, P: float, B: float, L: float, op: Opciones):

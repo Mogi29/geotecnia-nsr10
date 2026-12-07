@@ -59,6 +59,7 @@ OPCIONES = [
     ("pilotes", "capacidad", {"T": 100.0, "cpt": CPT}),
     ("pilotes", "lateral", {"modelo_k": "py"}),
     ("pilotes", "memoria", {"modelo_k": "py", "T": 100.0, "cpt": CPT}),
+    ("grupo_pilotes", "diseno_pilote", {"H_res": 400.0, "E_sis": 50.0}),
     ("licuacion", "memoria", {"metodo": "idriss"}),
 ]
 

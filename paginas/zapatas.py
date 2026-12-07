@@ -9,6 +9,7 @@ from matplotlib.patches import Rectangle
 
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
+from geotecnia_nsr10.estructural.columna import texto_transferencia
 from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, ParametrosSuelo, disenar_zapata
 from utilidades_app import (COLORES_ESTRATOS, COLUMNAS, config_estratos, dibujar_estratos, estratos_desde_tabla,
@@ -335,6 +336,7 @@ if f.activo in RESULTADOS:
                 st.markdown("**Refuerzo**")
                 for nombre, rf in (("Paralelo a B (x)", r.refuerzo_x), ("Paralelo a L (y)", r.refuerzo_y)):
                     st.write(f"{nombre}: {rf['n']} barras {rf['barra']} cada {rf['s'] * 100:.0f} cm")
+            st.caption(texto_transferencia(r.transferencia) + ".")
 
         elif f.activo == "despiece":
             encabezado("Despiece y cantidades", "zapatas")

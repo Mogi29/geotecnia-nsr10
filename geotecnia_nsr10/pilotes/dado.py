@@ -13,12 +13,14 @@ Dado: es una zapata apoyada sobre pilotes (C.15.1.1).
 - Punzonamiento alrededor de la columna (C.11.11.2.1, sección a d/2 de sus
   caras, alpha_s = 40) y alrededor de cada pilote: sección a d/2 del
   pilote, recortada por los bordes del dado, con alpha_s = 40, 30 o 20 si
-  quedan 4, 3 o 2 lados. El pilote circular se trata como un cuadrado de
+  quedan 4, 3 o 2 lados. Si las secciones de dos pilotes vecinos se
+  traslapan, se revisa también la que encierra a los dos. El pilote circular se trata como un cuadrado de
   igual área, como permite C.15.3 para las columnas.
 - Cortante en una dirección a d de las caras de la columna (C.11.2.1.1).
 - C.15.5.3: si algún pilote está a menos de 2 (h - empotramiento) del eje de
   la columna, el dado se puede diseñar con el Apéndice C-A (puntal-tensor) o
-  con C.11.11 y C.15.5.4. Aquí se usa siempre la segunda opción.
+  con C.11.11 y C.15.5.4. Aquí se usa siempre la segunda opción; la primera
+  se revisa en puntal_tensor.py.
 - Flexión en las caras de la columna (C.15.4.2 a) con el momento de las
   reacciones de los pilotes de ese lado (C.15.4.1); sección controlada por
   tracción, refuerzo mínimo de C.7.12.2.1, separación máxima de C.10.5.4 y
@@ -26,6 +28,7 @@ Dado: es una zapata apoyada sobre pilotes (C.15.1.1).
 - Altura sobre el refuerzo inferior de al menos 300 mm (C.15.7).
 - El refuerzo del pilote se ancla en el dado con su longitud de desarrollo
   a tracción (C.15.11.2), medida desde la cabeza del pilote.
+- Base de la columna (C.15.8): aplastamiento y espigas.
 
 Pilote de concreto (C.15.11):
 - Esfuerzos axiales máximos (C.15.11.3): D + L <= 0.25 f'c Ag (C.15-2),
@@ -44,6 +47,10 @@ Pilote de concreto (C.15.11):
   estribos, phi Pn,max = 0.75 phi [0.85 f'c (Ag - Ast) + fy Ast] con
   phi = 0.65 (C.10.3.6.2, Ec. C.10-2, y C.9.3.2.2).
 
+- Flexocompresión (C.15.11.4) con el momento de las cargas laterales y la
+  carga axial mayor y menor; cortante con d = 0.8 D (C.11.2.3) y los estribos
+  de la cabeza.
+
 Unidades: m, kN, kN·m; f'c y fy en MPa; acero en mm2.
 """
 
@@ -53,7 +60,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional
 
-from ..estructural import barras, concreto, despiece
+from ..estructural import barras, columna as seccion_columna, concreto, despiece
 from ..superficiales.diseno import Cargas, Columna, Materiales
 from .geometria import Pilote
 from .grupo import GrupoPilotes, cargas_en_pilotes
@@ -133,6 +140,7 @@ class ResultadoDado:
     refuerzo_y: dict
     banda: Optional[dict] = None
     anclaje_pilote: Optional[dict] = None
+    transferencia: Optional[dict] = None
     despiece: list = field(default_factory=list)
     cantidades: Optional[dict] = None
     avisos: list = field(default_factory=list)
@@ -150,6 +158,8 @@ class ResultadoDado:
             chequeos.append(self.punzonamiento_pilote)
         if self.anclaje_pilote is not None:
             chequeos.append(self.anclaje_pilote)
+        if self.transferencia is not None:
+            chequeos.append(self.transferencia)
         return self.d >= ALTURA_MINIMA - _TOL and all(c["cumple"] for c in chequeos)
 
     def tabla_despiece(self) -> str:
@@ -179,7 +189,7 @@ class ResultadoDado:
         else:
             lineas.append("Punzonamiento alrededor de la columna: la sección crítica sale del dado.")
         if pp is not None:
-            lineas.append(cortante(f"Punzonamiento del pilote {pp['pilote']} ({pp['posicion']}, "
+            lineas.append(cortante(f"Punzonamiento de {pp['nombre']} ({pp['posicion']}, "
                                    f"b0 = {pp['b0']:.2f} m)", pp))
         lineas += [
             cortante("Cortante en una dirección, sección paralela a y", self.cortante_x),
@@ -198,6 +208,8 @@ class ResultadoDado:
             a = self.anclaje_pilote
             lineas.append(f"Anclaje del refuerzo del pilote ({a['barra']}, C.15.11.2): disponible "
                           f"{a['disponible']:.2f} m, ld = {a['ld']:.2f} m, ldh = {a['ldh']:.2f} m -> {a['tipo']}")
+        if self.transferencia is not None:
+            lineas.append(seccion_columna.texto_transferencia(self.transferencia))
         for f in self.despiece:
             a = f["anclaje"]
             if a["tipo"] == "no requerido":
@@ -270,26 +282,34 @@ def disenar_dado(grupo: GrupoPilotes, columna: Columna, cargas: Cargas,
     def punz_pilotes(d):
         a = (cp + d) / 2
         peor = None
-        for k, (x, y) in enumerate(pos):
-            if abs(x) < c1 / 2 + a and abs(y) < c2 / 2 + a:
-                continue  # el pilote está debajo de la columna o junto a ella
-            izq, der = x - a > -B / 2 + _TOL, x + a < B / 2 - _TOL
-            aba, arr = y - a > -L / 2 + _TOL, y + a < L / 2 - _TOL
+        conjuntos = [(k,) for k in range(len(pos))]
+        if grupo.s < cp + d:  # las secciones de pilotes vecinos se traslapan
+            conjuntos += [(i, j) for i in range(len(pos)) for j in range(i + 1, len(pos))
+                          if math.dist(pos[i], pos[j]) < grupo.s + _TOL]
+        for grupo_k in conjuntos:
+            xs, ys = [pos[k][0] for k in grupo_k], [pos[k][1] for k in grupo_k]
+            x1, x2, y1, y2 = min(xs) - a, max(xs) + a, min(ys) - a, max(ys) + a
+            if x1 < c1 / 2 and x2 > -c1 / 2 and y1 < c2 / 2 and y2 > -c2 / 2:
+                continue  # la sección toca la columna
+            izq, der = x1 > -B / 2 + _TOL, x2 < B / 2 - _TOL
+            aba, arr = y1 > -L / 2 + _TOL, y2 < L / 2 - _TOL
             if not ((izq or der) and (aba or arr)):
                 continue  # el dado es angosto: el pilote trabaja en una dirección
-            X1, X2 = max(x - a, -B / 2), min(x + a, B / 2)
-            Y1, Y2 = max(y - a, -L / 2), min(y + a, L / 2)
+            X1, X2 = max(x1, -B / 2), min(x2, B / 2)
+            Y1, Y2 = max(y1, -L / 2), min(y2, L / 2)
             lados = izq + der + aba + arr
             b0 = (izq + der) * (Y2 - Y1) + (aba + arr) * (X2 - X1)
             alpha_s = {4: 40, 3: 30, 2: 20}[lados]
-            Vc = concreto.resistencia_dos_direcciones(b0, d, fc, 1.0, alpha_s, lam)
+            Vc = concreto.resistencia_dos_direcciones(b0, d, fc, 1 + (len(grupo_k) - 1) * grupo.s / cp, alpha_s, lam)
             phiVc = concreto.PHI_CORTANTE * Vc
             for nombre, R in reacciones.items():
-                Vu = max(R[k], 0.0)
+                Vu = sum(max(R[k], 0.0) for k in grupo_k)
                 if peor is None or Vu / phiVc > peor["relacion"]:
-                    peor = {"pilote": k + 1, "posicion": {4: "interior", 3: "de borde", 2: "de esquina"}[lados],
+                    numeros = " y ".join(str(k + 1) for k in grupo_k)
+                    peor = {"pilote": grupo_k[0] + 1, "posicion": {4: "interior", 3: "de borde", 2: "de esquina"}[lados],
                             "Vu": Vu, "Vc": Vc, "phiVc": phiVc, "b0": b0, "alpha_s": alpha_s,
-                            "relacion": Vu / phiVc, "cumple": Vu <= phiVc, "combinacion": nombre}
+                            "relacion": Vu / phiVc, "cumple": Vu <= phiVc, "combinacion": nombre,
+                            "nombre": f"los pilotes {numeros}" if len(grupo_k) > 1 else f"el pilote {numeros}"}
         return peor
 
     def cortante(d, eje):
@@ -326,6 +346,7 @@ def disenar_dado(grupo: GrupoPilotes, columna: Columna, cargas: Cargas,
             return None
         return despiece.anclaje(barra_pilote, h - empotramiento - RECUBRIMIENTO_LATERAL, fc, fy, lam)
 
+    Pu_max = max(Pu for Pu, *_ in cargas.combinaciones_ultimas().values())
     db = barras.BARRAS[barra_supuesta][0]
     h = h_inicial
     while h <= h_max + 1e-9:
@@ -334,8 +355,10 @@ def disenar_dado(grupo: GrupoPilotes, columna: Columna, cargas: Cargas,
         vx, vy = cortante(d, "x"), cortante(d, "y")
         fx, fy_ = flexion(d, h, "x"), flexion(d, h, "y")
         anc = anclaje_pilote(h)
+        tb = seccion_columna.transferencia_base(Pu_max, c1, c2, B, L, h, h - recubrimiento - 2 * db, fc, fy, lam=lam)
         ok = (d >= ALTURA_MINIMA - _TOL and pc["cumple"] and (pp is None or pp["cumple"]) and vx["cumple"]
-              and vy["cumple"] and fx["cumple"] and fy_["cumple"] and (anc is None or anc["cumple"]))
+              and vy["cumple"] and fx["cumple"] and fy_["cumple"] and (anc is None or anc["cumple"])
+              and tb["cumple"])
         if ok:
             try:
                 rx = barras.seleccionar_barras(fx["As"], L, h, RECUBRIMIENTO_LATERAL)
@@ -361,9 +384,6 @@ def disenar_dado(grupo: GrupoPilotes, columna: Columna, cargas: Cargas,
         avisos.append("Hay pilotes a menos de 2 (h - empotramiento) del eje de la columna (C.15.5.3): el dado se "
                       "diseñó con C.11.11 y C.15.5.4, que la norma acepta; también se puede diseñar con el "
                       "modelo puntal-tensor del Apéndice C-A.")
-    if grupo.s < cp + d:
-        avisos.append("Las secciones de punzonamiento de pilotes vecinos se traslapan (s < D + d): el "
-                      "punzonamiento combinado de dos pilotes no se revisó.")
 
     banda = None
     if abs(B - L) > 1e-6:
@@ -398,13 +418,12 @@ def disenar_dado(grupo: GrupoPilotes, columna: Columna, cargas: Cargas,
     cant = despiece.cantidades(filas, B, L, h)
     if any(not f["anclaje"]["cumple"] for f in filas):
         avisos.append("Anclaje insuficiente del refuerzo del dado: use barras de menor diámetro o un borde mayor.")
-    avisos.append("Pendiente: transferencia de fuerzas en la base de la columna (C.15.8).")
 
     return ResultadoDado(grupo=grupo, columna=columna, materiales=mat, B=B, L=L, h=h, d=d, borde=borde,
                          recubrimiento=recubrimiento, empotramiento=empotramiento, reacciones=reacciones,
                          punzonamiento_columna=pc, punzonamiento_pilote=pp, cortante_x=vx, cortante_y=vy,
                          flexion_x=fx, flexion_y=fy_, refuerzo_x=rx, refuerzo_y=ry, banda=banda,
-                         anclaje_pilote=anc, despiece=filas, cantidades=cant, avisos=avisos)
+                         anclaje_pilote=anc, transferencia=tb, despiece=filas, cantidades=cant, avisos=avisos)
 
 
 # ---------------------------------------------------------------------------
@@ -425,6 +444,8 @@ class ResultadoPiloteEstructural:
     longitud_refuerzo: float
     estribos: dict
     phiPn_max: float
+    interaccion: list[tuple[float, float]] = field(default_factory=list)  # (phi Pn, phi Mn)
+    solicitaciones: list[tuple[float, float]] = field(default_factory=list)  # (Pu, Mu) revisados
     avisos: list[str] = field(default_factory=list)
 
     @property
@@ -456,7 +477,7 @@ class ResultadoPiloteEstructural:
 
 
 def disenar_pilote(pilote: Pilote, cargas: list[dict], E: float = 0.0, fy: float = 420.0,
-                   disipacion: str = "DMO", construccion: str = "vaciado", recubrimiento: float = 0.075,
+                   disipacion: str = "DMO", construccion: str = "vaciado", recubrimiento: float = 0.075, Mu: float = 0.0, Vu: float = 0.0,
                    barras_permitidas: tuple[str, ...] = ("#5", "#6", "#7", "#8")) -> ResultadoPiloteEstructural:
     """Chequeos y refuerzo mínimo de un pilote de concreto (NSR-10 C.15.11).
 
@@ -464,6 +485,8 @@ def disenar_pilote(pilote: Pilote, cargas: list[dict], E: float = 0.0, fy: float
         (por ejemplo, las de cargas_por_pilote).
     E: fuerza axial sísmica en el pilote más exigido [kN], que puede actuar
         en los dos sentidos; 0 si no hay sismo.
+    Mu, Vu: momento [kN·m] y cortante [kN] mayorados del pilote por las cargas
+        laterales (C.15.11.4); 0 si no hay.
     """
     if pilote.material != "concreto":
         raise ValueError("El diseño estructural es para pilotes de concreto.")
@@ -516,22 +539,40 @@ def disenar_pilote(pilote: Pilote, cargas: list[dict], E: float = 0.0, fy: float
         barra_e, s_cab, zona = "#2", 0.100, 0.60
     de = DIAMETRO_ESTRIBO[barra_e]
 
+    Pus = [max(U, max(1.2 * c["D"] + c["L"] for c in cargas) + E), min(0.9 * c["D"] for c in cargas) - E]
     refuerzo = None
     for nombre in barras_permitidas:
         db, Ab = barras.BARRAS[nombre]
-        n = max(4, math.ceil(As_req / Ab - 1e-9))
-        if pilote.seccion == "cuadrada":
-            n = 4 * math.ceil(n / 4)  # simétrico en los cuatro lados
-            lado = D - 2 * recubrimiento - 2 * de - db
-            libre = 4 * lado / n - db
-        else:
-            libre = math.pi * (D - 2 * recubrimiento - 2 * de - db) / n - db
-        if libre >= max(1.5 * db, 0.040) - _TOL:  # C.7.6.3
-            refuerzo = {"barra": nombre, "db": db, "n": n, "As_prov": n * Ab, "rho": n * Ab / (Ag * 1e6),
-                        "libre": libre}
+        lado = D - 2 * recubrimiento - 2 * de - db
+        paso = 4 if pilote.seccion == "cuadrada" else 1  # simétrico en los cuatro lados
+        n = paso * math.ceil(max(4, math.ceil(As_req / Ab - 1e-9)) / paso)
+        while True:
+            libre = (4 if pilote.seccion == "cuadrada" else math.pi) * lado / n - db
+            if libre < max(1.5 * db, 0.040) - _TOL:  # C.7.6.3
+                break
+            ys = seccion_columna.posiciones_barras(pilote.seccion, lado, n)
+            curva = seccion_columna.curva_interaccion(D, pilote.seccion, ys, Ab, fc, fy)
+            if Mu <= 0 or all(seccion_columna.momento_resistente(curva, P) >= Mu for P in Pus):
+                refuerzo = {"barra": nombre, "db": db, "n": n, "As_prov": n * Ab, "rho": n * Ab / (Ag * 1e6),
+                            "libre": libre}
+                break
+            n += paso
+        if refuerzo:
             break
     if refuerzo is None:
-        raise ValueError("El refuerzo longitudinal no cabe en la sección del pilote: aumente D.")
+        raise ValueError("El refuerzo longitudinal que necesita el pilote no cabe en la sección: aumente D.")
+    if Mu > 0:
+        for P in Pus:
+            chequeos.append({"norma": "C.15.11.4", "descripcion": f"Flexocompresión con Pu = {P:.0f} kN", "valor": Mu,
+                             "limite": seccion_columna.momento_resistente(curva, P), "unidad": "kN·m", "signo": "<=",
+                             "cumple": True})
+    if Vu > 0:
+        dv = 0.8 * D  # C.11.2.3
+        Vc = concreto.resistencia_una_direccion(D, dv, fc)
+        Vs = min(2 * math.pi * de ** 2 / 4 * fy * 1000 * dv / s_cab, 0.66 * math.sqrt(fc) * 1000 * D * dv)
+        phiVn = concreto.PHI_CORTANTE * (Vc + Vs)
+        chequeos.append({"norma": "C.11.1", "descripcion": "Cortante con los estribos de la cabeza", "valor": Vu,
+                         "limite": phiVn, "unidad": "kN", "signo": "<=", "cumple": Vu <= phiVn})
 
     L = pilote.L
     if As_t > 0 or construccion == "prefabricado":
@@ -561,10 +602,14 @@ def disenar_pilote(pilote: Pilote, cargas: list[dict], E: float = 0.0, fy: float
     if disipacion == "DES":
         avisos.append("DES: refuerzo transversal de C.21.6.4.2 en los 5 D superiores y no menos de 1.8 m bajo el "
                       "dado (C.21.12.4.4).")
-    avisos.append("La flexión por cargas laterales o sismo se diseña aparte con los momentos del estudio "
-                  "geotécnico (C.15.11.4).")
+    if Mu > 0:
+        avisos.append("El refuerzo longitudinal debe pasar de la zona donde el pilote tiene momento (C.15.11.4): "
+                      "compare su longitud con el diagrama de la carga lateral.")
+    else:
+        avisos.append("Sin momento por cargas laterales o sismo (C.15.11.4).")
 
     return ResultadoPiloteEstructural(pilote=pilote, construccion=construccion, disipacion=disipacion, fy=fy,
                                       chequeos=chequeos, rho_min=rho_min, As_min=As_min, As_traccion=As_t,
                                       refuerzo=refuerzo, longitud_refuerzo=long_ref, estribos=estribos,
-                                      phiPn_max=phiPn, avisos=avisos)
+                                      phiPn_max=phiPn, avisos=avisos, interaccion=curva,
+                                      solicitaciones=[(P, Mu) for P in Pus])
