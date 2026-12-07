@@ -2,7 +2,7 @@
 
 Calculadora en Python para comprobar cálculos geotécnicos según la **NSR-10**, organizada por módulos que comparten la misma descripción del suelo, con interfaz web en Streamlit. Es un proyecto de portafolio en GitHub.
 
-**Alcance (decisión del usuario, 06/12/2026):** este repositorio se queda solo en Python, como calculadora de comprobación. Las ampliaciones (primero los planos DXF) van después y fuera de este repositorio, usando esta librería.
+**Alcance (decisión del usuario, 06/12/2026):** este repositorio se queda solo en Python, como calculadora de comprobación. El plano DXF va aquí como una descarga más, junto al PDF y el Word. Un repositorio aparte se justifica solo cuando entre otro lenguaje (web, visor 3D, complementos).
 
 - Repositorio: https://github.com/Mogi29/geotecnia-nsr10 (público, rama `main`). Antes se llamaba `Dise-o-de-zapatas-aisladas-seg-n-NSR-10-en-Python`; GitHub redirige la URL vieja.
 - Paquete instalable: `geotecnia-nsr10` (versión 1.0.0), módulo de Python `geotecnia_nsr10`.
@@ -299,6 +299,14 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 65. Combinada trapezoidal, y perfil de suelo en medianeras y combinadas
 66. Alcance: calculadora de comprobación, solo en Python
 67. Versión 1.0.0
+
+## Plan acordado (06/12/2026)
+
+1. Plano DXF de la zapata aislada: planta, corte, refuerzo y cartilla.
+2. El usuario lo abre en AutoCAD y lo corrige.
+3. Sismo en zapatas y vigas de amarre (versión 1.1).
+
+Fuera del plan hasta que haga falta de verdad: archivo de proyecto (vuelve si cansa digitar de nuevo suelo y materiales), planos de muros y dados (si el de zapata sirve), SAP2000 (si copiar las reacciones a la tabla se vuelve pesado), web y visor 3D (si se quiere para el portafolio), losas, costos, app de campo, Excel y Revit (si aparece un caso real).
 
 ## Pendientes, en orden sugerido
 

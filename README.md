@@ -613,7 +613,7 @@ Módulos geotécnicos planeados, en orden:
 
 ### Alcance
 
-Este repositorio se queda como calculadora de comprobación, solo en Python. Los planos, la conexión con otros programas y otras interfaces quedan fuera de él; si se hacen, serán proyectos aparte que usen esta librería. Lo que no se verifica está en [Supuestos y limitaciones](#supuestos-y-limitaciones).
+Este repositorio se queda como calculadora de comprobación, solo en Python. Entrega memorias, tablas y planos DXF; la conexión con otros programas y otras interfaces quedan fuera de él y, si se hacen, serán proyectos aparte que usen esta librería. Lo que no se verifica está en [Supuestos y limitaciones](#supuestos-y-limitaciones).
 
 ## Licencia
 
