@@ -28,7 +28,8 @@ CUADROS = [
     Cuadro("agua", "Agua", ":material/water_drop:", 3),
     Cuadro("sobrecarga", "Sobrecarga", ":material/download:", 3),
     Cuadro("analisis", "Análisis", ":material/bar_chart:", 4),
-    Cuadro("coeficientes", "Calculadora de coeficientes", ":material/calculate:", 5),
+    Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
+    Cuadro("coeficientes", "Calculadora de coeficientes", ":material/calculate:", 6),
 ]
 
 ESTRATOS_INICIALES = pd.DataFrame([
@@ -234,6 +235,38 @@ with f.dibujo:
     st.caption(f"Etapa {f.etapa + 1} de {f.n_etapas}. Estado {f.valor('estado')}.")
 
 
+def puntos_tabla(cortes, H):
+    """Profundidades de la tabla de presiones, según la configuración."""
+    cada = {k * 0.5 for k in range(1, int(H / 0.5) + 1) if k * 0.5 < H} if f.valor("puntos_tabla") == PUNTOS_TABLA[1] else set()
+    return [(z, min(max(z, 1e-6), H - 1e-6)) for z in sorted(set(cortes) | cada)]
+
+
+def memoria() -> str:
+    """Texto de la memoria, con todas las etapas."""
+    H, tipo = f.valor("H"), f.valor("estado")
+    lineas = [f"EMPUJE {tipo.upper()} DE RANKINE", f"Altura del muro H = {H:g} m", "",
+              PerfilSuelo(estratos_desde_tabla(f.valor("estratos"))).resumen().split("Nivel freático:")[0]]
+    for i in range(f.n_etapas):
+        perfil, r, cortes, _, _, nf, q = calcular(i)
+        lineas += ["", f"ETAPA {i + 1}: nivel freático " + ("profundo" if nf is None else f"a {nf:g} m")
+                   + f", sobrecarga q = {q:g} kPa",
+                   f"{'z [m]':>8}{'K':>9}{'sigma_h_ef [kPa]':>19}{'u [kPa]':>10}{'Total [kPa]':>13}"]
+        for z, zi in puntos_tabla(cortes, H):
+            p = presion_lateral(perfil, zi, tipo, q)
+            lineas.append(f"{z:>8.2f}{p['K']:>9.4f}{p['sigma_h_ef']:>19.2f}{p['u']:>10.2f}{p['total']:>13.2f}")
+        lineas.append(f"Empuje P = {r['P']:.2f} kN/m (suelo {r['P_suelo']:.2f}, agua {r['P_agua']:.2f}), a {r['y']:.3f} m "
+                      "sobre la base del muro")
+    return "\n".join(lineas)
+
+
+if f.activo == "memoria":
+    with f.cuadro:
+        encabezado("Memoria de cálculo", "empujes")
+        try:
+            f.memoria(memoria(), "Memoria de cálculo de empujes de tierras")
+        except ValueError as e:
+            st.error(str(e))
+
 # ---------------------------------------------------------------------------
 # Cuadro de análisis
 # ---------------------------------------------------------------------------
@@ -272,13 +305,10 @@ if f.activo == "analisis":
             st.pyplot(fig)
             plt.close(fig)
         with der:
-            puntos = set(cortes)
-            if f.valor("puntos_tabla") == PUNTOS_TABLA[1]:
-                puntos |= {k * 0.5 for k in range(1, int(H / 0.5) + 1) if k * 0.5 < H}
             mostrar_tabla([{
                 "z [m]": z, "K": p["K"], "sigma'h [kPa]": p["sigma_h_ef"], "u [kPa]": p["u"],
                 "Total [kPa]": p["total"],
-            } for z in sorted(puntos) for p in [presion_lateral(perfil, min(max(z, 1e-6), H - 1e-6), tipo, q)]],
+            } for z, zi in puntos_tabla(cortes, H) for p in [presion_lateral(perfil, zi, tipo, q)]],
                 {"K": 4})
             st.caption("Valores tomados justo dentro de cada tramo. En el estado activo la presión efectiva "
                        "no baja de cero: no se considera tracción.")

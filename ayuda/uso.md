@@ -20,8 +20,8 @@ la interfaz, desde un script o un cuaderno.
   suelos, agua, cargas y materiales.
 - Revise las verificaciones: cada una muestra el valor calculado, el límite de la
   norma y si cumple.
-- Al final de cada módulo está la **memoria de cálculo** en texto plano, para
-  copiarla a un informe.
+- Al final de cada módulo está la **memoria de cálculo**, que se descarga en
+  texto, PDF o Word con los datos del cuadro Proyecto.
 
 #### Alcance
 

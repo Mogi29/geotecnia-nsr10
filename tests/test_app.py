@@ -45,6 +45,15 @@ def test_memoria_en_word():
     assert doc.sections[0].page_width > doc.sections[0].page_height  # hoja horizontal
 
 
+def test_memoria_en_pdf():
+    from flujo_app import memoria_pdf
+    texto = "\n".join(f"linea {i}  phi = 30° $x$" for i in range(120)) + "\n" + "palabra " * 60
+    datos = memoria_pdf("Memoria de prueba", {"proyecto_autor": "Autor de prueba"}, texto)
+    assert datos.startswith(b"%PDF") and datos.count(b"/Type /Page ") == 3
+    assert datos.count(b"(Autor de prueba)") == 3 and b"atplotlib" not in datos  # Author, Creator y Producer
+    assert b"atplotlib" not in memoria_pdf("Sin autor", {}, "texto")
+
+
 # (página, cuadro, datos que se cambian): opciones que los valores por defecto no abren
 CPT = pd.DataFrame([(0.5 * i, 1.0 if i < 15 else 12.0, 20.0 if i < 15 else 60.0) for i in range(1, 41)],
                    columns=["z [m]", "qc [MPa]", "fs [kPa]"])

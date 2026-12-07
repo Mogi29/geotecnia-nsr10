@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import copy
 import io
+import textwrap
 from dataclasses import dataclass, field
 from datetime import date
 from types import SimpleNamespace
@@ -204,13 +205,15 @@ class Flujo:
 
     def memoria(self, texto: str, titulo: str):
         """Cuadro Memoria de cálculo: el texto en pantalla y los botones para
-        descargarlo en texto plano y en Word, con los datos del cuadro Proyecto."""
+        descargarlo en texto plano, PDF y Word, con los datos del cuadro Proyecto."""
         st.code(texto, language=None)
         c = self.comun
         nombre = f"memoria_{self.pagina}"
         with st.container(horizontal=True):
             st.download_button("Descargar .txt", "\n".join(_cabecera(titulo, c) + ["", texto]), f"{nombre}.txt",
                                "text/plain", icon=":material/download:", key=f"{self.pagina}_memoria_txt")
+            st.download_button("Descargar PDF", memoria_pdf(titulo, c, texto), f"{nombre}.pdf", "application/pdf",
+                               icon=":material/picture_as_pdf:", key=f"{self.pagina}_memoria_pdf")
             try:
                 datos = memoria_docx(titulo, c, texto)
             except ImportError:
@@ -284,6 +287,30 @@ def _cabecera(titulo: str, proyecto: dict) -> list[str]:
             lineas.append(f"{etiqueta}: {proyecto[clave]}")
     lineas.append(f"Fecha: {date.today():%Y-%m-%d}. Calculado con geotecnia-nsr10.")
     return lineas
+
+
+def memoria_pdf(titulo: str, proyecto: dict, texto: str) -> bytes:
+    """Memoria de cálculo en PDF, con matplotlib: hoja carta horizontal en letra
+    de ancho fijo. El autor del archivo es el del proyecto."""
+    from matplotlib import rc_context
+    from matplotlib.backends.backend_pdf import PdfPages
+    from matplotlib.figure import Figure
+
+    lineas = []
+    for linea in _cabecera(titulo, proyecto) + [""] + texto.splitlines():
+        lineas += textwrap.wrap(linea, 140, subsequent_indent="    ", drop_whitespace=False) or [""]
+    paginas = [lineas[i:i + 50] for i in range(0, len(lineas), 50)]
+    autor = proyecto.get("proyecto_autor") or None  # None quita el dato del archivo
+    salida = io.BytesIO()
+    with rc_context({"pdf.fonttype": 42}), PdfPages(
+            salida, metadata={"Title": titulo, "Author": autor, "Creator": autor, "Producer": autor}) as pdf:
+        for n, pagina in enumerate(paginas, 1):
+            fig = Figure(figsize=(11, 8.5))
+            formato = {"family": "DejaVu Sans Mono", "fontsize": 8, "parse_math": False}
+            fig.text(0.6 / 11, 1 - 0.6 / 8.5, "\n".join(pagina), va="top", linespacing=1.25, **formato)
+            fig.text(1 - 0.6 / 11, 0.35 / 8.5, f"{n} de {len(paginas)}", ha="right", **formato)
+            pdf.savefig(fig)
+    return salida.getvalue()
 
 
 def memoria_docx(titulo: str, proyecto: dict, texto: str) -> bytes:

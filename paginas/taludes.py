@@ -40,6 +40,7 @@ CUADROS = [
     Cuadro("sismo", "Sismo", ":material/earthquake:", 3),
     Cuadro("analisis", "Análisis", ":material/bar_chart:", 4),
     Cuadro("probabilidad", "Probabilidad de falla", ":material/casino:", 4),
+    Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
 ]
 CONFIGURACION = [
     Opcion("metodo", "Método de análisis", st.selectbox, {
@@ -186,7 +187,7 @@ def fs_requerido(d) -> float:
 r = error = None
 try:
     talud = crear_talud(**datos_talud())
-    if f.activo in ("analisis", "probabilidad"):
+    if f.activo in ("analisis", "probabilidad", "memoria"):
         r = resultado()
 except ValueError as e:
     talud, error = None, str(e)
@@ -267,6 +268,37 @@ with f.dibujo:
     st.caption(f"Etapa {f.etapa + 1} de {f.n_etapas}. Método: {METODOS[f.valor('metodo')]}."
                + (f" Sismo con k_h = {talud.kh:.3f}." if talud is not None and talud.kh > 0 else ""))
 
+
+def memoria() -> str:
+    """Texto de la memoria, con el círculo crítico de cada etapa."""
+    d = f.datos()
+    lineas = [f"ESTABILIDAD DE TALUDES - {METODOS[d.metodo]}", f"H = {d.H:g} m, beta = {d.beta:g}°; pie del talud en (0, 0); "
+              "profundidades del perfil desde la corona", "", PerfilSuelo(estratos_desde_tabla(d.estratos)).resumen().split("Nivel freático:")[0]]
+    for i in range(f.n_etapas):
+        di, ri = f.datos(i), resultado(i)
+        t, c, fs_min = crear_talud(**datos_talud(i)), Circulo(ri["xc"], ri["yc"], ri["R"]), fs_requerido(di)
+        lineas += ["", f"ETAPA {i + 1}: condición {'seudoestática' if di.sismo else 'estática'}",
+                   "Agua: " + AGUA[di.agua] + {"horizontal": f" a {di.nf:g} m bajo la corona", "no": "", "linea": ", puntos "
+                                               + ", ".join(f"({x:g}, {y:g})" for x, y in t.piezometrica or ())}[di.agua],
+                   f"Sobrecarga q = {di.q:g} kPa"
+                   + (f"; franja de {di.qf:g} kPa, ancho {di.af:g} m, a {di.bf:g} m del borde" if di.qf > 0 else "")
+                   + (f"; kh = {t.kh:.3f} (a_max = {di.amax:g} g)" if di.sismo else ""),
+                   f"Círculo crítico: centro ({c.xc:.2f}, {c.yc:.2f}) m, R = {c.R:.2f} m, entre x = {ri['limites'][0]:.2f} y "
+                   f"{ri['limites'][1]:.2f} m",
+                   f"FS = {ri['FS']:.3f} con {METODOS[di.metodo]}"
+                   + (f" (theta = {ri['theta']:.1f}°)" if ri["theta"] is not None else "")
+                   + f"; en el mismo círculo, Bishop {ri['FS_bishop']:.3f} y Fellenius {ri['FS_fellenius']:.3f}",
+                   f"FS mínimo {fs_min:g} (NSR-10 Tabla H.2.4-1) -> {'CUMPLE' if ri['FS'] >= fs_min else 'NO CUMPLE'}"]
+    return "\n".join(lineas)
+
+
+if f.activo == "memoria":
+    with f.cuadro:
+        encabezado("Memoria de cálculo", "taludes")
+        try:
+            f.memoria(memoria(), "Memoria de cálculo de estabilidad de taludes")
+        except ValueError as e:
+            st.error(str(e))
 
 # ---------------------------------------------------------------------------
 # Análisis
