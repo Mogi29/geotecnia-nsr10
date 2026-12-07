@@ -177,3 +177,102 @@ def test_diferencia_de_agua():
     assert estabilidad_general(r)["FS"] < sin
     with pytest.raises(ValueError, match="diferencia de nivel"):
         Tablestaca(1, 4, 18, 30, 20, h_agua=5)
+
+
+def test_caquot_kerisel():
+    from geotecnia_nsr10.empujes import kp_caquot_kerisel, kp_rankine
+    # tablas de la ayuda de GEO5: phi = 30, Kp = 6.42 con delta = phi y psi = 0.811 con delta/phi = 0.6
+    assert kp_caquot_kerisel(30, 30) == pytest.approx(6.42)
+    assert kp_caquot_kerisel(30, 18) == pytest.approx(6.42 * 0.811)
+    for phi in (5, 12, 28, 33, 42):  # pantalla lisa: Rankine
+        assert kp_caquot_kerisel(phi) == pytest.approx(kp_rankine(phi), rel=0.005)
+    with pytest.raises(ValueError):
+        kp_caquot_kerisel(46)
+
+
+def _pantalla(c1, phi1, c2, phi2, nf=1.5, **k):
+    from geotecnia_nsr10.pantallas import PantallaEstratificada, analizar_pantalla
+    from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
+    perfil = PerfilSuelo([Estrato(7, 18.8, 18.8, c1, phi1), Estrato(40, 19.2, 19.2, c2, phi2)], nf)
+    return analizar_pantalla(PantallaEstratificada(perfil, 7, 1, **k))
+
+
+def test_estratificada_igual_a_das_en_arena_seca():
+    from geotecnia_nsr10.pantallas import PantallaEstratificada, analizar_pantalla
+    from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
+    das = analizar_tablestaca(Tablestaca(6, 0, 18, 30, ancla=1.5, nivel_freatico=False))
+    r = analizar_pantalla(PantallaEstratificada(PerfilSuelo([Estrato(30, 18, phi=30)]), 6, 1.5))
+    assert r.D_teorica == pytest.approx(das.D_teorica, rel=0.002)
+    assert r.F_ancla == pytest.approx(das.F_ancla, rel=0.002) and r.M_max == pytest.approx(das.M_max, rel=0.002)
+
+
+def test_estratificada_sin_friccion_a_mano():
+    # phi = 0, esfuerzos totales. Detrás no hay presión hasta z0 = 2 cu k / gamma (k = raíz(1 + a/cu)) y delante
+    # la neta bajo el fondo es constante porque la activa de la arcilla rígida es nula: -2 c k2 - gamma2 y
+    r = _pantalla(25, 0, 100, 0, k_min=0.0, adhesiones=(24, 45))
+    k1, k2 = math.sqrt(1.96), math.sqrt(1.45)
+    z0 = 2 * 25 * k1 / 18.8
+    P = 18.8 * (7 - z0) ** 2 / 2
+    brazo = 7 - (7 - z0) / 3 - 1
+    D = r.D_teorica
+    assert 200 * k2 * D * (6 + D / 2) + 19.2 * D ** 2 * (3 + D / 3) == pytest.approx(P * brazo, rel=1e-4)
+    assert r.F_ancla == pytest.approx(P - 200 * k2 * D - 19.2 * D ** 2 / 2, rel=1e-4)
+
+
+def test_estratificada_drenada_a_mano():
+    # problema 15.15 de Budhu con c' = 25 y 100 kPa, sin presión mínima: estratos, terreno a 15° y agua a 1.5 m
+    from geotecnia_nsr10.empujes import ka_coulomb
+    r = _pantalla(25, 30, 100, 28, beta=15, k_min=0.0)
+    f, b = math.radians(30), math.radians(15)
+    ka, kac = ka_coulomb(30, alpha=15), math.cos(f) * math.cos(b) / (1 + math.sin(f - b))
+    g, gw = 18.8 - 9.81, 9.81
+    suelo = max(ka * (18.8 * 1.5 + g * 5.5) - 50 * kac, 0)  # en z = 7
+    assert r.datos.presiones(7 - 1e-9)[0] == pytest.approx(suelo + gw * 5.5, rel=1e-6)
+    assert r.datos.presiones(7.0)[0] == pytest.approx(gw * 5.5)  # la cohesión anula la activa de la arcilla rígida
+    kp = r.datos.coeficientes[1]["Kp"]
+    assert r.datos.presiones(8.0)[1] == pytest.approx(kp * (19.2 - gw) + 200 * math.sqrt(kp) + gw)
+    # equilibrio con el diagrama: la fuerza es el agua y el suelo menos el pasivo, y el momento en el ancla es nulo
+    zs = [z for z, *_ in r.diagrama]
+    dz = [(zs[i + 1] - zs[i - 1]) / 2 for i in range(1, len(zs) - 1)]
+    neto = [(z, a - p) for z, a, p in r.diagrama[1:-1]]
+    assert sum(q * h for (_, q), h in zip(neto, dz)) == pytest.approx(r.F_ancla, rel=0.02)
+    assert abs(sum(q * h * (z - 1) for (z, q), h in zip(neto, dz))) < 0.02 * r.F_ancla * 6
+    # la presión mínima, el FS del pasivo y quitar la cohesión piden más pantalla
+    assert r.D < _pantalla(25, 30, 100, 28, beta=15).D < _pantalla(25, 30, 100, 28, beta=15, FS_pasivo=1.5).D
+    assert _pantalla(0, 30, 0, 28, beta=15).D > 10
+
+
+def test_ancla_y_concreto_a_mano():
+    from geotecnia_nsr10.pantallas import disenar_concreto, revisar_ancla
+    r = _pantalla(0, 30, 0, 30, nf=None)
+    a = revisar_ancla(r, 2.5, 8, 4, 24, 0.15, 0)
+    assert a["T"] == pytest.approx(2.5 * r.F_ancla)
+    assert a["FS"] == pytest.approx(math.pi * 0.15 * 4 * 24 / a["T"])
+    # sin terreno inclinado la cuña es la de Rankine, a 45 + phi/2, desde el punto de presión neta nula
+    y = 18.8 * 7 / 3 / (19.2 * (3 - 1 / 3))
+    assert a["libre_min"] == pytest.approx((6 + y) * math.tan(math.radians(30)) + 1.5, abs=0.03)
+    k = disenar_concreto(r, 0.6)
+    assert k["Mu"] == pytest.approx(1.6 * r.M_max) and k["Vu"] == pytest.approx(1.6 * r.V_max)
+
+
+def test_estabilidad_general_de_la_estratificada():
+    from geotecnia_nsr10.pantallas import estabilidad_pantalla
+    from geotecnia_nsr10.suelo import PerfilSuelo
+    from geotecnia_nsr10.taludes import Talud, fs_bishop
+    plano = _pantalla(25, 30, 100, 28, nf=None)
+    g = estabilidad_pantalla(plano)
+    assert g["circulo"].base(0.0) <= -plano.D + 1e-9
+    # terreno horizontal y sin agua: el mismo FS del corte vertical del módulo de taludes
+    assert fs_bishop(Talud(7, 90, PerfilSuelo(plano.datos.perfil.estratos)), g["circulo"]) == pytest.approx(g["FS"])
+    # el terreno inclinado y el agua lo bajan
+    inclinado = estabilidad_pantalla(_pantalla(25, 30, 100, 28, nf=None, beta=15))["FS"]
+    assert estabilidad_pantalla(_pantalla(25, 30, 100, 28, beta=15))["FS"] < inclinado < g["FS"]
+
+
+def test_estratificada_datos_invalidos():
+    with pytest.raises(ValueError, match="menor que phi"):
+        _pantalla(0, 30, 0, 28, beta=28)
+    with pytest.raises(ValueError, match="adhesión"):
+        _pantalla(25, 0, 100, 0, adhesiones=(1,))
+    with pytest.raises(ValueError, match="No hay equilibrio"):
+        _pantalla(5, 0, 5, 0)

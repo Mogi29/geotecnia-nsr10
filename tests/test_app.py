@@ -131,6 +131,8 @@ OPCIONES = [
     ("pantallas", "verificaciones", {"anclada": True, "h_agua": 1.0}),
     ("pantallas", "verificaciones", {"anclada": True, "arcilla": True, "h_agua": 1.0, "inc": 5.0}),
     ("pantallas", "memoria", {"anclada": True}),
+    ("muro_pantalla", "verificaciones", {"beta": 0.0, "hay_nf": False, "inc": 15.0, "rel_delta": 0.5}),
+    ("muro_pantalla", "memoria", {"espesor": 0.2}),
     ("licuacion", "deformaciones", {"metodo": "idriss", "pendiente": 1.0, "cara_H": 3.0, "cara_L": 30.0}),
     ("pilotes", "capacidad", {"T": 100.0, "cpt": CPT}),
     ("pilotes", "lateral", {"modelo_k": "py", "ciclica": True}),

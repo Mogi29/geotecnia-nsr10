@@ -38,6 +38,9 @@ MODULOS = [
     ("pantallas", "Pantallas", "Estructuras de contención", "pantallas",
      "Tablestacas en arena o arcilla, en voladizo o ancladas: profundidad de empotramiento, fuerza en el "
      "ancla, momento máximo, estabilidad general, sifonamiento y tirante.", True),
+    ("muro_pantalla", "Muro pantalla anclado", "Estructuras de contención", "pantallas",
+     "Pantalla de concreto con una fila de anclas en estratos con c y phi y terreno inclinado: Caquot-Kérisel, "
+     "empotramiento, fuerza y longitudes del ancla y refuerzo.", True),
     ("taludes", "Taludes", "Estabilidad", "taludes",
      "Bishop simplificado, Spencer y Fellenius con búsqueda del círculo crítico en un perfil de estratos "
      "con agua, sobrecargas y sismo, y probabilidad de falla.", True),

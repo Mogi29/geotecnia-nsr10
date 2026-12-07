@@ -12,7 +12,7 @@ Calculadora en Python para comprobar cálculos geotécnicos según la **NSR-10**
 
 ```bash
 pip install -e ".[app,dev]"    # instalación en modo editable
-pytest -v                      # 345 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
+pytest -v                      # 374 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
 streamlit run app.py           # interfaz web en http://localhost:8501
 python ejemplos/ejemplo_basico.py
 python ejemplos/ejemplo_perfil.py
@@ -57,6 +57,8 @@ geotecnia_nsr10/
     tablestacas.py       Tablestaca (arena o arcilla bajo el dragado, agua a distinto nivel), analizar_tablestaca:
                          voladizo y anclada con soporte libre; Mmax integrando el diagrama de presión
                          neta -> ResultadoTablestaca (Das)
+    estratificada.py     PantallaEstratificada (PerfilSuelo, terreno inclinado), analizar_pantalla, disenar_concreto,
+                         revisar_ancla (longitudes dadas) y estabilidad_pantalla; página muro_pantalla
   taludes/
     circular.py          Talud, Circulo, dovelas, Fellenius, Bishop, Spencer, buscar_circulo_critico
   muros/
@@ -109,7 +111,7 @@ tests/                   test_perfil, test_capacidad, test_capacidad_perfil, tes
                          test_pilotes, test_grupo_pilotes, test_licuacion, test_sismo_zapatas, test_amarre, test_plano, test_app (humo de la app: cada página y cada cuadro)
 ejemplos/                ejemplo_basico.py (q_adm dada y suelo homogéneo), ejemplo_perfil.py (perfil y zapata con NF)
 app.py                   enrutador de la app: st.navigation con los módulos agrupados por secciones
-paginas/                 inicio, zapatas, medianeras, pilotes, grupo_pilotes, asentamientos, muros, empujes, pantallas, taludes, licuacion, spt, cpt y ayuda
+paginas/                 inicio, zapatas, medianeras, pilotes, grupo_pilotes, asentamientos, muros, empujes, pantallas, muro_pantalla, taludes, licuacion, spt, cpt y ayuda
                          (una página por módulo)
 ayuda/                   un archivo Markdown por tema de ayuda (texto propio, ecuaciones en LaTeX)
 ayuda_app.py             ARBOL de temas, encabezado (título + botón ?), ventana de ayuda y buscador
@@ -171,6 +173,7 @@ Recibe exactamente una de tres fuentes de capacidad: `q_adm`, `suelo=ParametrosS
 - **Marco de cuadros (`flujo_app.py`):** la página de inicio es una cuadrícula de tarjetas como el lanzador de GEO5. Cada módulo usa `Flujo(pagina, CUADROS, comun={...}, etapa={...})`: panel de cuadros a la derecha en el orden del flujo de trabajo de GEO5 (Proyecto, Configuración, perfil y suelos, agua, geometría, cargas, métodos; luego los cuadros de resultados, cada uno con sus propios parámetros arriba, y la memoria al final), el dibujo del modelo siempre arriba (`f.dibujo`) y el cuadro activo abajo (`f.cuadro`). Los datos se guardan en `st.session_state["_flujo_{pagina}"]`; un dato vive en `comun` o en la etapa según dónde esté su valor por defecto, y una etapa nueva copia la activa. `f.widget(st.number_input, "nombre", etiqueta, ...)` crea el widget sin `value` (lo siembra desde el almacén) y guarda el valor; `f.tabla` hace lo mismo con `st.data_editor` sobre una copia base fija. Los valores por defecto que dependen de otros datos son `None` con `placeholder` (Es, nh, delta, borde, construcción). La configuración se edita en `st.dialog` y solo se guarda con Aceptar. El cuadro de memoria usa `f.memoria(texto, titulo)`: muestra el texto y los botones de descarga en .txt, .pdf (`memoria_pdf`, con matplotlib, sin librería nueva) y .docx (`memoria_docx`, python-docx del extra `app`; si no está instalado solo se ofrece el .txt). El autor del .pdf y del .docx es el del cuadro Proyecto (la app lo genera para cualquier usuario), con `comments` vacío. Etapas: empujes (NF y sobrecarga), taludes (agua, sobrecarga y sismo) y muros (agua, sobrecarga y sismo); zapatas, pilotes, grupos, asentamientos, SPT, CPT y licuación no las usan. Para probar todos los cuadros sin navegador: hacer clic en cada botón `{pagina}_cuadro_{clave}` con `AppTest` y revisar `at.exception` y `at.error`.
 - **Unidades en la app:** los datos guardados y el cálculo van siempre en kN, kPa y MPa. `Flujo.widget`, `Flujo.tabla`, `mostrar_tabla` y `metrica` convierten al mostrar, según la unidad entre corchetes de la etiqueta o columna, así que un dato nuevo solo necesita su unidad entre corchetes. Las métricas con fuerza o presión van con `metrica(col, ...)`, no con `col.metric(...)`. Lo leído se redondea a 10 cifras para que la ida y vuelta no lo saque de sus límites. Dibujos, notas, memorias y la ventana de Configuración quedan en SI.
 - **Pantallas:** arena detrás (c' = 0); bajo el dragado la misma arena o arcilla (`c`, φ = 0, FS_Kp divide a c). `_diagrama(t, D)` da la presión neta n hasta la punta y m (pasivo atrás); D sale por bisección de un solo equilibrio de momentos (respecto al ancla, o a la punta con L5 = −2A/(m − n)), que equivale a la cuártica, la cúbica y las cuadráticas de Das. `h_agua`: en arena i = h/(L2 + 2D) uniforme a lo largo de la pantalla (deducción propia, pruebas a mano); en arcilla sin flujo. El momento se integra con el trapecio en 4000 pasos (el ancla como carga puntual). Das redondea (4.8 y 2.7 en los ejemplos 9.1 y 9.5, 1.6 en el 14.11) y el Mmax del 14.12 (225.66) tiene un error de cuentas. `verificaciones.py`: estabilidad general (círculos por la punta o más abajo; con h_agua, u = γw h detrás), sifonamiento con i = h/(πD), tirante (Das, Ec. 9.96) y `reduccion_rowe` (tablas leídas de las figuras 14.25 y 14.33 de Das 8.ª ed.; fuera de ellas, del lado rígido, factor 1). Falta el soporte fijo: no hay fuente (Das 8.ª y Bowles 5.ª solo lo mencionan).
+- **Muro pantalla anclado (`estratificada.py`):** nació de un taller de GEO5 (Budhu 15.15 con c' = Su: H = 7, ancla a 1 m, β = 15°, NF a 1.5 m). Con k_min = 0.2 da D = 0.49 m y F = 77.6 kN/m; con c' = 0, D = 8.13 m y F = 267 kN/m. Falta compararlo con los resultados de GEO5 del usuario. Pasivo con las tablas de Caquot-Kérisel de la ayuda de GEO5 (Kp ψ interpolado en escala logarítmica en φ: con δ = 0 reproduce Rankine). Activo de Coulomb: GEO5 lo multiplica por ρ = [(1 − 0.9λ² − 0.1λ⁴)(1 − 0.3λ³)]^(−n), pero no publica n. φ = 0 va en esfuerzos totales con √(1 + a/cu); FS_pasivo divide el pasivo efectivo, o cu. Sin flujo bajo la punta. El peso del terreno inclinado entra en la estabilidad general, no en σ'v junto a la pantalla (va en Ka).
 - **Inspiración de alcance:** GEO5 (programas separados que comparten el suelo). Nombre, interfaz y textos propios; sus manuales de verificación solo sirven para comparar resultados.
 
 ## Valores de validación (verificados a mano)
@@ -309,6 +312,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 72. Plano DXF de la zapata aislada y versión 1.1.0
 73. Plano de la zapata aprobado en AutoCAD
 74. Enlace a la demo en línea
+75. Muro pantalla anclado en estratos con Caquot-Kérisel
 
 ## Plan acordado (06/12/2026)
 

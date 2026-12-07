@@ -84,6 +84,13 @@ _DIBUJOS = {
         + f'<line x1="32" y1="18" x2="52" y2="27" stroke="{ACENTO}" stroke-width="2.4"/>'
         + _rect(50, 24, 5, 7)
     ),
+    "muro_pantalla": (
+        f'<path d="M33 18 L57 10 V57 H7 V38 H33 Z" fill="{RELLENO}" opacity="0.8"/>'
+        + f'<line x1="33" y1="18" x2="57" y2="10" stroke="{SUELO}" stroke-width="2"/>'
+        + f'<line x1="7" y1="38" x2="29" y2="38" stroke="{SUELO}" stroke-width="2"/>'
+        + _rect(28, 12, 6, 42)
+        + f'<line x1="34" y1="22" x2="54" y2="34" stroke="{ACENTO}" stroke-width="2.4"/>'
+    ),
     "taludes": (
         f'<path d="M7 19 H22 L42 45 H57 V57 H7 Z" fill="{RELLENO}" opacity="0.8" '
         f'stroke="{SUELO}" stroke-width="2"/>'
