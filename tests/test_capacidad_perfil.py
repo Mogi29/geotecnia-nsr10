@@ -138,9 +138,27 @@ def test_estrato_debil_lejos_no_influye():
     assert qu(1.5)["qu"] < qu(2.5)["qu"] <= solo + 1e-9
     assert "estratificado" in qu(1.5)
     assert qu(10)["qu"] == pytest.approx(solo)
-    # un estrato más firme abajo no cambia nada
-    firme = capacidad_portante_perfil(PerfilSuelo([Estrato(1.5, 18, phi=32), Estrato(20, 18, phi=40)]), 1, 1, 1)
-    assert firme["qu"] == pytest.approx(solo)
+
+
+def test_estrato_debil_sobre_uno_firme():
+    # Das, 8.ª edición, ejemplo 5.6: 4 x 6 pies a 3 pies en arcilla de 1200 lb/pie2, a H = 2 pies una de 2500:
+    # qu = 9225 lb/pie2. El libro no usa factores de profundidad, toma 1 + 0.2 B/L como factor de forma y
+    # gamma2 Df como sobrecarga de qb; aquí, a mano con los del módulo: Fcs = 1 + (4/6)/5.14 y Fcd = 1 + 0.4 (3/4)
+    perfil = PerfilSuelo([Estrato(5, 0.110, c=1.2), Estrato(30, 0.125, c=2.5)])
+    r = capacidad_portante_perfil(perfil, 4, 6, 3)
+    f = 5.14 * (1 + 4 / 6 / 5.14) * 1.3
+    assert r["qt"] == pytest.approx(1.2 * f + 0.33)
+    assert r["qu"] == pytest.approx(r["qt"] + (2.5 * f + 0.33 - r["qt"]) * (1 - 2 / 4) ** 2)
+    assert "más firme" in r["avisos"][0]
+    # a más de B no influye, y justo en la base es la capacidad del de abajo
+    lejos = capacidad_portante_perfil(PerfilSuelo([Estrato(7, 0.110, c=1.2), Estrato(30, 0.125, c=2.5)]), 4, 6, 3)
+    assert lejos["qu"] == lejos["qt"]
+    cerca = capacidad_portante_perfil(PerfilSuelo([Estrato(3 + 1e-7, 0.110, c=1.2), Estrato(30, 0.125, c=2.5)]), 4, 6, 3)
+    assert cerca["qu"] == pytest.approx(2.5 * f + 0.33, rel=1e-5)
+    # uno débil más abajo sigue limitando
+    tres = capacidad_portante_perfil(PerfilSuelo([Estrato(5, 0.110, c=1.2), Estrato(1, 0.125, c=2.5),
+                                                  Estrato(30, 0.11, c=0.2)]), 4, 6, 3)
+    assert "estratificado" in tres and tres["qu"] < tres["qt"]
 
 
 def test_zapata_agrandada_por_asentamiento():

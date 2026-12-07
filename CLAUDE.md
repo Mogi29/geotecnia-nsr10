@@ -10,7 +10,7 @@ Librería en Python para el diseño geotécnico según la **NSR-10**, organizada
 
 ```bash
 pip install -e ".[app,dev]"    # instalación en modo editable
-pytest -v                      # 332 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
+pytest -v                      # 333 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
 streamlit run app.py           # interfaz web en http://localhost:8501
 python ejemplos/ejemplo_basico.py
 python ejemplos/ejemplo_perfil.py
@@ -145,7 +145,7 @@ Recibe exactamente una de tres fuentes de capacidad: `q_adm`, `suelo=ParametrosS
 ## Decisiones técnicas tomadas
 
 - **Norma:** NSR-10 Título C para el concreto (equivalente en estos chequeos a ACI 318-08) y Título H para la geotecnia: factores de seguridad de capacidad portante (Tabla H.4.7-1), pilotes (H.4.4, H.4.7.2 y H.4.7.3), grupos de pilotes (H.4.4.1, H.4.8.4 y H.4.9.2), muros (H.6 y Tabla H.6.9-1), coeficiente sísmico (H.5.2.5) y taludes (Tabla H.2.4-1). Los numerales se verificaron en `../libros/NSR-10.pdf`; `ayuda/nsr10.md` tiene la lista.
-- **Nivel freático en la capacidad portante:** q = σ'(Df) y γ_eq = [σ'(Df + B) − σ'(Df)] / B. Esto reproduce exactamente los casos I, II y III de Das y funciona con varios estratos. c y φ son los del estrato de apoyo; si hay un cambio de estrato entre Df y Df + B solo se emite un aviso (Meyerhof y Hanna está pendiente). El perfil debe llegar al menos hasta Df + B, si no se lanza `ValueError`.
+- **Nivel freático en la capacidad portante:** q = σ'(Df) y γ_eq = [σ'(Df + B) − σ'(Df)] / B. Esto reproduce exactamente los casos I, II y III de Das y funciona con varios estratos. c y φ son los del estrato de apoyo; un estrato más débil abajo limita qu y uno más firme a menos de B la aumenta (Meyerhof y Hanna, con D = B). El perfil debe llegar al menos hasta Df + B, si no se lanza `ValueError`.
 - **Excentricidad grande:** `presiones_suelo(P, Mx, My, B, L)` da (q_max, q_min, fracción en contacto) sin tracción. En una dirección es exacta (contacto 3(B/2 − e)); en dos se resuelve el plano de presiones en una malla de 60 × 60 con Newton y búsqueda lineal (sin ella la iteración del conjunto activo oscilaba con n = 60); se valida con la pirámide de una esquina (q_max = 6P/(ab)). Por defecto `contacto_min = None` y se exige el núcleo, como antes. La presión última siempre se calcula sin tracción. Al agrandar L por el ancho de la columna ahora también se recalculan q_max y q_min (antes quedaban las del L anterior).
 - **Presión real en el diseño estructural:** `plano_presiones` da el plano q = max(0, a + b x + c y) de cada combinación mayorada (lineal, triangular exacto o el numérico del contacto parcial). `_solicitaciones` lo integra con el punto medio (40 × 40 por zona): punzonamiento Pu − ∫ dentro de b0, cortante más allá de d de la cara y momento en la cara, el mayor de los dos lados y de las dos combinaciones. A las funciones de `concreto` se les pasa la presión uniforme equivalente que da ese Vu, así que no cambiaron. Sin momentos el resultado es idéntico al anterior. `qu` del resultado sigue siendo la presión máxima (para la memoria). Con momentos, el punzonamiento suma la transferencia por excentricidad del cortante (C.11.11.7.1 y .2, Ec. C.11-37, C.11-38 y C.13-1, verificadas en el PDF): `concreto.esfuerzo_punzonamiento` con el momento completo de la columna (no se descuenta la reacción dentro de b0) y los dos momentos sumados en la esquina; `relacion` pasa a ser vu / phi vn. Solo para columna interior.
 - **Posición de la columna:** en una zapata aislada centrada la columna siempre es interna (αs = 40). `concreto.punzonamiento(..., posicion="borde"|"esquinera")` ya calcula el perímetro de 3 o 2 lados con αs de 30 o 20, sin transferencia de momento. Las medianeras y combinadas usan `medianeras.punzonamiento_excentrico`: sección de menor perímetro (C.11.11.1.2) entre la de 4 lados y las prolongadas hasta un borde, con Vu y M del equilibrio del bloque que encierra; da lo mismo que `esfuerzo_punzonamiento` en una columna interior. `lados = 0` si toda sección sale por lados opuestos (base angosta): rige el cortante en una dirección.
@@ -292,6 +292,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 61. Correcciones de la revisión en el navegador
 62. Comparación con los libros: licuación, LCPC y zapatas combinadas
 63. Pantallas: arcilla, agua a distinto nivel y reducción de Rowe
+64. Zapatas: estrato débil sobre uno más firme
 
 ## Pendientes, en orden sugerido
 
@@ -301,7 +302,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 4. **Demo en Streamlit Community Cloud** (share.streamlit.io). El usuario conecta su cuenta.
 5. **Licuación y pilotes:** nada pendiente. La flexocompresión del pilote usa solo la dirección x del método de resortes.
 6. **CPT:** nada pendiente.
-7. **Zapatas aisladas:** nada pendiente. Meyerhof y Hanna no cubre un estrato débil sobre uno firme (se usa el de apoyo).
+7. **Zapatas aisladas:** nada pendiente.
 8. **Medianeras y combinadas:** perfil de suelo y asentamientos (hoy q_adm es dato); combinada trapezoidal.
 
 ## Ruta de aprendizaje acordada

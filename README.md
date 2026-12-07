@@ -23,6 +23,7 @@ La interfaz web reúne los módulos en un menú lateral y trae una ayuda en tres
 |---|---|---|
 | Capacidad portante | Ecuación general de Meyerhof, factores de De Beer (forma) y Hansen (profundidad), Nγ de Vesić | Das, cap. 3 |
 | Estrato firme sobre uno débil | Meyerhof y Hanna, con Ks y ca/c1 de las figuras digitalizadas | Das, cap. 4 |
+| Estrato débil sobre uno firme | Meyerhof y Hanna, con la superficie de falla hasta B | Das 8.ª ed., sección 5.5 |
 | Nivel freático en la capacidad | Sobrecarga q = σ'(Df) y γ efectivo promedio entre Df y Df + B, que reproduce los tres casos de Das | Das, cap. 3 |
 | SPT: correcciones | N60 por energía, perforación, muestreador y longitud de barras; (N1)60 con CN de Liao y Whitman (≤ 1.7) | Skempton (1986), Youd et al. (2001) |
 | SPT: correlaciones | φ (Hatanaka y Uchida), Dr (Skempton), su (Stroud), Es de arenas (Kulhawy y Mayne) | Ver `ensayos/spt.py` |
@@ -546,7 +547,7 @@ utilidades_app.py        tabla de estratos, colores y tablas de resultados comun
 ## Supuestos y limitaciones
 
 - Zapata aislada rectangular, columna rectangular centrada, concreto de peso normal.
-- Carga sin inclinación en la capacidad portante. Con `ParametrosSuelo` se supone suelo homogéneo y nivel freático profundo; con `PerfilSuelo` se tienen en cuenta el nivel freático y los estratos: uno más débil bajo el de apoyo reduce la capacidad (Meyerhof y Hanna), y uno más firme no la aumenta.
+- Carga sin inclinación en la capacidad portante. Con `ParametrosSuelo` se supone suelo homogéneo y nivel freático profundo; con `PerfilSuelo` se tienen en cuenta el nivel freático y los estratos: uno más débil bajo el de apoyo reduce la capacidad (Meyerhof y Hanna), y uno más firme a menos de B la aumenta.
 - Con momentos, por defecto la resultante debe quedar dentro del núcleo central (q_min ≥ 0). Con `Opciones(contacto_min=0.75)` (Configuración en la app) se acepta el contacto parcial si queda en contacto al menos esa fracción del área; el porcentaje es un criterio del diseñador. El cortante, el punzonamiento y la flexión se calculan integrando la distribución real de presiones últimas (trapezoidal, o triangular con contacto parcial) de cada combinación. El punzonamiento con momentos suma el esfuerzo por la transferencia del momento de la columna por excentricidad del cortante (C.11.11.7), con el momento completo de la columna.
 - `d` es el promedio de las dos capas de refuerzo.
 - `disenar_zapata` es para columna centrada. Las medianeras, esquineras y combinadas tienen sus funciones (`disenar_medianera`, `disenar_combinada`), con la presión admisible como dato y sin asentamientos; la zapata medianera se diseña sin la ayuda de la viga de contrapeso (conservador).

@@ -57,6 +57,15 @@ capacidades de los dos suelos en la superficie, y salen de las figuras de Das. C
 nivel freático los pesos se reemplazan por esfuerzos efectivos. Si el estrato de abajo no
 tiene $c$ ni $\phi$ no se puede revisar, y la aplicación lo advierte.
 
+#### Estrato débil sobre uno más firme
+
+Si el estrato firme está a una distancia H menor que B bajo la base, la capacidad aumenta:
+
+$$q_u = q_t + (q_b - q_t)\left(1 - rac{H}{B}ight)^2 \ge q_t$$
+
+$q_b$ es la capacidad de la misma zapata apoyada en el suelo firme. En arena densa la
+superficie de falla llega hasta 2B y el aumento sería mayor; se usa B, que es conservador.
+
 #### Factor de seguridad (NSR-10, Tabla H.4.7-1)
 
 | Condición | FS mínimo |
@@ -67,8 +76,7 @@ tiene $c$ ni $\phi$ no se puede revisar, y la aplicación lo advierte.
 
 #### Limitaciones
 
-Un estrato débil sobre uno más firme se calcula solo con el de apoyo, que es
-conservador. Con varios estratos, cada uno más débil se revisa como si todo el suelo
+Con varios estratos, cada uno más débil se revisa como si todo el suelo
 sobre él fuera el de apoyo.
 
 Referencia: Das, *Principios de ingeniería de cimentaciones*, capítulo de

@@ -23,8 +23,13 @@ de arriba, escrita con esfuerzos efectivos:
        - [s'(Df + H) - s'(Df)]  <= qt
 qb es la capacidad del estrato de abajo en Df + H con factores de forma, qt la
 del estrato de apoyo, y Ks y ca/c1 salen de las Figuras 4.9 y 4.10 digitalizadas,
-según phi1 y q2/q1. Un estrato débil sobre uno más firme se calcula solo con el de
-apoyo, que es conservador.
+según phi1 y q2/q1.
+
+Estrato de apoyo sobre uno más firme a una distancia H < B (Meyerhof y Hanna; Das):
+  qu = qt + (qb - qt) (1 - H/B)²
+con qb la capacidad de la misma zapata en el suelo de abajo. La superficie de falla
+llega hasta B en arena suelta y arcilla y hasta 2B en arena densa; se usa B, que es
+conservador.
 
 Unidades: kN, m, kPa, grados.
 """
@@ -212,8 +217,9 @@ def capacidad_portante_perfil(perfil: PerfilSuelo, B: float, L: float, Df: float
                               FS: float = 3.0) -> dict:
     """Capacidad portante a partir de un perfil de suelo con nivel freático.
 
-    c y phi son los del estrato en el nivel de desplante; si más abajo hay uno
-    más débil, qu se limita con capacidad_estratificada. La sobrecarga es
+    c y phi son los del estrato en el nivel de desplante. Si el siguiente es más
+    firme y está a menos de B, qu aumenta; si más abajo hay uno más débil, qu se
+    limita con capacidad_estratificada. La sobrecarga es
     el esfuerzo efectivo en Df y el peso unitario del término de Ngamma es
     el promedio efectivo entre Df y Df + B (ver el encabezado del módulo).
     El perfil debe llegar al menos hasta Df + B.
@@ -247,6 +253,16 @@ def capacidad_portante_perfil(perfil: PerfilSuelo, B: float, L: float, Df: float
     avisos = []
     r = _ecuacion_general(estrato.c, estrato.phi, q, gamma_eq, B, L, Df, FS)
     r["qt"] = r["qu"]
+    i = next(i for i, e in enumerate(perfil.estratos) if e is estrato)
+    H = sum(e.espesor for e in perfil.estratos[:i + 1]) - Df
+    if H < Bm - 1e-9 and i + 1 < len(perfil.estratos):
+        e2, b = perfil.estratos[i + 1], min(Bm, perfil.profundidad_total - Df - H)
+        gamma2 = (perfil.esfuerzo_efectivo(Df + H + b) - perfil.esfuerzo_efectivo(Df + H)) / b
+        qb = _ecuacion_general(e2.c, e2.phi, q, gamma2, B, L, Df, FS)["qu"]
+        if qb > r["qt"]:
+            r["qu"] += (qb - r["qt"]) * (1 - H / Bm) ** 2
+            r["q_adm"] = r["qu"] / FS
+            r["firme"] = {"H": H, "estrato": e2.nombre, "qb": qb, "qu": r["qu"]}
     for x in capacidad_estratificada(perfil, B, L, Df):
         if x["qu"] < r["qu"]:
             r.update(qu=x["qu"], q_adm=x["qu"] / FS, estratificado=x)
@@ -256,6 +272,10 @@ def capacidad_portante_perfil(perfil: PerfilSuelo, B: float, L: float, Df: float
             avisos.append(f"El estrato {e.nombre or 'a ' + format(z, 'g') + ' m'} no tiene c ni phi: no se revisó el "
                           "punzonamiento hacia él (Meyerhof y Hanna).")
         z += e.espesor
+    if "firme" in r and "estratificado" not in r:
+        x = r["firme"]
+        avisos.append(f"Hay un estrato más firme a {x['H']:.2f} m bajo la base ({x['estrato'] or 'sin nombre'}): "
+                      f"qu sube de {r['qt']:.0f} a {r['qu']:.0f} kPa (Meyerhof y Hanna).")
     if "estratificado" in r:
         x = r["estratificado"]
         avisos.append(f"Gobierna un estrato más débil a {x['H']:.2f} m bajo la base ({x['estrato'] or 'sin nombre'}): "
