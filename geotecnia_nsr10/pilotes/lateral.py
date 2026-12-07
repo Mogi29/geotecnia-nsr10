@@ -107,7 +107,7 @@ class ResultadoLateral:
     H: float
     M: float
     cabeza: str
-    modelo: str  # "nh", "kh" o "funcion"
+    modelo: str  # "nh", "kh", "funcion" o "py"
     nh: Optional[float]
     kh: Optional[float]
     z: list[float]
@@ -171,7 +171,7 @@ class ResultadoLateral:
             if r <= math.pi / 4:
                 return f"rígido (beta L = {r:.2f} <= pi/4)"
             return f"intermedio (beta L = {r:.2f})"
-        return "no clasificado (k definido por el usuario)"
+        return "no clasificado (la rigidez del suelo no es nh z ni constante)"
 
     def solucion_analitica(self) -> Optional[dict]:
         """Solución de pilote largo para comparar: Matlock y Reese (k = nh z)
@@ -224,6 +224,8 @@ class ResultadoLateral:
         elif self.modelo == "kh":
             lineas.append(f"k = kh D con kh = {self.kh:.0f} kN/m3; beta = {self.beta:.3f} 1/m; "
                           f"pilote {self.clasificacion}")
+        elif self.modelo == "py":
+            lineas.append("Curvas p-y: API en arena y Matlock en arcilla, con carga estática")
         lineas += [f"Desplazamiento de la cabeza: {self.y_cabeza * 1000:.2f} mm",
                    f"Giro de la cabeza: {self.theta_cabeza * 1000:.3f} mrad",
                    f"Momento máximo: {Mmax:.1f} kN·m a z = {zM:.2f} m",

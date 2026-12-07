@@ -28,8 +28,8 @@ fuste $Q_s$ se calculan por separado, cada una con su factor de seguridad.
 - En suelos $c'$-$\phi'$ se suma $c'N_c^*$, con $N_c^* = (N^* - 1)\cot\phi'$.
 
 $q'$ es el esfuerzo vertical efectivo en la punta y $p_a = 100$ kPa. Si hay un
-estrato más débil a menos de unos 4D bajo la punta, la resistencia real puede
-ser menor: la aplicación lo avisa.
+estrato más débil a una distancia H menor que 10D bajo la punta, la resistencia
+baja (Meyerhof, 1976): $q_p = q_{débil} + (q_p - q_{débil})H/10D$.
 
 #### Fricción
 
@@ -80,6 +80,20 @@ del 80 % (H.4.7.3). Un pilote no se cuenta a tracción si no se diseñó para
 ello, y la capacidad de un grupo es la menor entre la suma de los pilotes, la
 del bloque de suelo que los envuelve y la de los subgrupos (H.4.4.1). Este
 módulo revisa un pilote individual.
+
+#### Tracción
+
+$T_{adm} = r\,Q_s/FS_{fuste} + W'$, sin punta, con $W'$ el peso del pilote (sumergido bajo
+el nivel freático) y $r$ la relación entre la fricción a tracción y a compresión: de 0.7 a
+0.8 en arena y cerca de 1 en arcilla. El refuerzo longitudinal debe llevar toda la tracción
+y anclarse en el dado.
+
+#### CPT: método LCPC (comparación)
+
+Bustamante y Gianeselli (1982): $q_p = k_c\,q_{ca}$, con $q_{ca}$ el promedio de $q_c$ a 1.5D
+arriba y abajo de la punta sin los valores extremos, y $f = q_c/\alpha \le f_{lim}$ en el
+fuste. Los coeficientes dependen del suelo, de $q_c$ y de si el pilote es preexcavado o
+hincado. El método divide la punta por 3 y el fuste por 2.
 
 #### Correlaciones con el SPT (comparación)
 

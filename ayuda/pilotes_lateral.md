@@ -57,8 +57,22 @@ Comprobaciones de pilote largo que muestra la aplicación:
 La NSR-10 (H.4.4.1 y H.4.4.2) pide revisar el suelo y el pilote ante las
 cargas horizontales y que el desplazamiento lateral y el giro no sean
 excesivos; en sismo actúa además la carga del propio suelo sobre el pilote.
-El modelo es lineal: con cargas grandes el suelo cerca de la superficie
-plastifica (curvas p-y) y los desplazamientos reales son mayores.
+Con $k$ el modelo es lineal: con cargas grandes el suelo cerca de la superficie
+plastifica y los desplazamientos reales son mayores. Para eso están las curvas p-y.
+
+#### Curvas p-y
+
+La reacción $p$ deja de crecer al llegar a la resistencia última $p_u$ del suelo. Se usan
+las de carga estática, según cada estrato del perfil:
+
+- Arena (API): $p = A\,p_u\tanh\dfrac{k\,z\,y}{A\,p_u}$, con $A = 3 - 0.8z/D \ge 0.9$ y $p_u$ la menor
+  entre la cuña superficial $(C_1z + C_2D)\sigma'_v$ y el flujo alrededor del pilote
+  $C_3D\sigma'_v$. El módulo inicial $k$ es el mismo $n_h$: con cargas pequeñas da el modelo lineal.
+- Arcilla (Matlock): $p = 0.5p_u(y/y_{50})^{1/3} \le p_u$, con $y_{50} = 2.5\varepsilon_{50}D$ y
+  $p_u = (3 + \sigma'_v/c_u + 0.5z/D)\,c_uD \le 9c_uD$.
+
+El pilote se resuelve varias veces con la rigidez secante $p/y$ hasta que el
+desplazamiento no cambia. No incluye carga cíclica ni el efecto de grupo.
 
 #### Validación
 

@@ -13,8 +13,9 @@ from matplotlib.patches import Rectangle
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo
 from geotecnia_nsr10.pilotes import (CABEZAS, CONDICIONES, MATERIALES, METODOS_ARCILLA, METODOS_PUNTA, NH_DAS,
-                                     SECCIONES, TIPOS, Pilote, analisis_lateral, asentamiento_pilote,
-                                     capacidad_pilote, friccion_spt, k_lateral, punta_spt, repartir_carga)
+                                     SECCIONES, TIPOS, Pilote, analisis_lateral, analisis_py, asentamiento_pilote,
+                                     capacidad_lcpc, capacidad_pilote, capacidad_traccion, friccion_spt, k_lateral, punta_spt, repartir_carga)
+from geotecnia_nsr10.ensayos import SondeoCPT
 from geotecnia_nsr10.suelo import PerfilSuelo
 from utilidades_app import (COLORES_ESTRATOS, DEFECTOS_ASENTAMIENTO_PILOTE, DEFECTOS_FS_PILOTE,
                             DEFECTOS_METODOS_PILOTE, config_estratos, dibujar_estratos, entradas_asentamiento_pilote,
@@ -30,6 +31,10 @@ ESTRATOS_INICIALES = pd.DataFrame([
     ["Arcilla blanda", 6.0, 16.0, 16.5, 25.0, 0.0, None, 1.0],
     ["Arena densa", 15.0, 19.0, 20.0, 0.0, 34.0, 50000.0, None],
 ], columns=COLUMNAS_PERFIL)
+
+COLUMNAS_CPT = ["z [m]", "qc [MPa]", "fs [kPa]"]
+MODELOS_K = {"nh": "Crece con la profundidad: k = nh z", "kh": "Constante: k = kh D",
+             "py": "Curvas p-y (suelo no lineal)"}
 
 CUADROS = [
     Cuadro("proyecto", "Proyecto", ":material/description:", 0),
@@ -53,6 +58,7 @@ f = Flujo("pilotes", CUADROS, comun={
     "inercia": 1.23e-4, "E_propio": 200.0,
     "Q": 600.0, "H": 30.0, "M": 0.0, "cabeza": list(CABEZAS)[0],
     "modelo_k": "nh", "suelo_nh": list(NH_DAS)[1], "nh": None, "kh": 20000.0, "N_punta": 0.0, "N_fuste": 0.0,
+    "T": 0.0, "factor_T": 0.75, "eps50": 0.01, "cpt": pd.DataFrame(columns=COLUMNAS_CPT, dtype=float),
     **DEFECTOS_METODOS_PILOTE, **DEFECTOS_ASENTAMIENTO_PILOTE, **DEFECTOS_FS_PILOTE,
 })
 
@@ -90,11 +96,19 @@ def calcular_asentamiento(d, perfil, pilote, r):
     return Q_asent, Qwp, Qws, asentamiento_pilote(pilote, Qwp, Qws, Es=Es, mu_s=d.mu_s, xi=d.xi)
 
 
-def calcular_lateral(d, pilote):
+def calcular_lateral(d, pilote, perfil):
     if d.H == 0 and (d.M == 0 or d.cabeza == "empotrada"):
         return None
+    if d.modelo_k == "py":
+        return analisis_py(pilote, perfil, d.H, d.M, k=nh_de(d), eps50=d.eps50, cabeza=d.cabeza)
     return analisis_lateral(pilote, d.H, d.M, nh=nh_de(d) if d.modelo_k == "nh" else None,
                             kh=d.kh if d.modelo_k == "kh" else None, cabeza=d.cabeza)
+
+
+def calcular_cpt(d, perfil, pilote) -> dict | None:
+    """Capacidad con el CPT (LCPC), None si la tabla está vacía."""
+    lecturas = [(z, qc * 1000, fs) for z, qc, fs in d.cpt.dropna().itertuples(index=False)]
+    return capacidad_lcpc(SondeoCPT(perfil, lecturas), pilote) if lecturas else None
 
 
 # ---------------------------------------------------------------------------
@@ -176,6 +190,11 @@ with f.cuadro:
         f.widget(c3.number_input, "M", "Momento M [kN·m]", step=5.0, disabled=cabeza == "empotrada",
                  help="Momento en la cabeza, positivo en el sentido de H. Con la cabeza empotrada no se usa: el "
                       "momento lo da el empotramiento.")
+        f.widget(c1.number_input, "T", "Tracción de servicio T [kN]", min_value=0.0, step=10.0,
+                 help="Otra combinación, sin la carga Q (volcamiento por sismo o viento, subpresión). La NSR-10 "
+                      "(H.4.4) no permite contar un pilote a tracción si no se diseña para ello. 0: no se revisa.")
+        f.widget(c2.number_input, "factor_T", "Fricción a tracción / compresión", min_value=0.1, max_value=1.0,
+                 step=0.05, help="En arena se suele usar de 0.7 a 0.8; en arcilla, cerca de 1.")
 
     elif f.activo == "metodos":
         encabezado("Métodos de capacidad axial", "pilotes")
@@ -186,6 +205,10 @@ with f.cuadro:
                      help="Promedio de unos 10 D arriba a 5 D debajo de la punta. 0: no se usa.")
             f.widget(s2.number_input, "N_fuste", "N60 promedio en el fuste", min_value=0.0, max_value=100.0,
                      step=1.0, help="Promedio a lo largo del pilote. 0: no se usa.")
+        with st.expander("Lecturas del CPT (método LCPC, solo para comparar)"):
+            st.caption("De la superficie a por lo menos la punta. El suelo de cada lectura sale de Ic.")
+            f.tabla("cpt", num_rows="dynamic", hide_index=True, width="stretch",
+                    column_config={c: st.column_config.NumberColumn(c, min_value=0.0) for c in COLUMNAS_CPT})
 
     elif f.activo == "fs":
         encabezado("Factores de seguridad", "pilotes")
@@ -312,6 +335,14 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
             else:
                 st.error(f"Q = {d.Q:,.0f} kN > Q admisible = {r.Q_adm_neta:,.0f} kN: el pilote no cumple. "
                          "Alárguelo, aumente su diámetro o use más pilotes.")
+            if d.T > 0:
+                t = capacidad_traccion(perfil, r, d.factor_T, 78.5 if d.material == "acero" else 24.0)
+                texto = (f"Tracción: T = {d.T:,.0f} kN, admisible = {d.factor_T:g} Qs/{r.FS_fuste:g} + W' = "
+                         f"{t['T_adm']:,.0f} kN (W' = {t['W']:,.0f} kN)")
+                if d.T <= t["T_adm"]:
+                    st.success(texto + ": cumple. El refuerzo longitudinal debe llevar toda la tracción.")
+                else:
+                    st.error(texto + ": el pilote no cumple.")
             if r.Qn > 0:
                 st.info(f"Fricción negativa: carga de arrastre Qn = {r.Qn:,.0f} kN, ya descontada de la capacidad "
                         "admisible.")
@@ -356,7 +387,18 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
                 for ms in ("meyerhof", "briaud"):
                     filas.append({"Resistencia": "Fuste", "Método": f"SPT, {ms.capitalize()}",
                                   "Q [kN]": friccion_spt(d.N_fuste, pilote, ms)["Qs"], "Nota": ""})
+            try:
+                cpt = calcular_cpt(d, perfil, pilote)
+            except ValueError as e:
+                st.warning(f"CPT: {e}")
+                cpt = None
+            if cpt:
+                filas += [{"Resistencia": "Punta", "Método": "CPT, LCPC", "Q [kN]": cpt["Qp"],
+                           "Nota": f"kc = {cpt['kc']:g}, qca = {cpt['qca'] / 1000:.1f} MPa"},
+                          {"Resistencia": "Fuste", "Método": "CPT, LCPC", "Q [kN]": cpt["Qs"], "Nota": ""}]
             mostrar_tabla(filas, {"Q [kN]": 0})
+            if cpt:
+                st.caption(f"LCPC: admisible {cpt['Q_adm']:,.0f} kN con Qp/3 + Qs/2, los factores del método.")
             if hay_arcilla and d.metodo_arcilla != "beta":
                 st.caption(f"beta con phi_R = {d.phi_R:g}° (cuadro Métodos de cálculo).")
             if d.modo_K != "propio":
@@ -381,21 +423,29 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
         elif f.activo == "lateral":
             encabezado("Capacidad horizontal", "pilotes_lateral")
             c1, c2, c3 = st.columns(3)
-            modelo_k = f.widget(c1.radio, "modelo_k", "Módulo de reacción horizontal", ["nh", "kh"],
-                                format_func={"nh": "Crece con la profundidad: k = nh z",
-                                             "kh": "Constante: k = kh D"}.get,
+            modelo_k = f.widget(c1.radio, "modelo_k", "Módulo de reacción horizontal", list(MODELOS_K),
+                                format_func=MODELOS_K.get,
                                 help="nh para arenas y arcillas normalmente consolidadas; kh constante para "
-                                     "arcillas preconsolidadas.")
+                                     "arcillas preconsolidadas. Las curvas p-y usan la resistencia de cada estrato: "
+                                     "API en arena (con nh como módulo inicial) y Matlock en arcilla.")
             suelo_nh = f.widget(c2.selectbox, "suelo_nh", "Arena (Tabla 11.15 de Das)", list(NH_DAS),
-                                disabled=modelo_k != "nh", help="Propone el valor medio del rango de nh.")
+                                disabled=modelo_k == "kh", help="Propone el valor medio del rango de nh.")
             f.widget(c2.number_input, "nh", "nh [kN/m3]", min_value=100.0, max_value=60000.0, step=500.0,
-                     disabled=modelo_k != "nh", placeholder=f"{sum(NH_DAS[suelo_nh]) / 2:.0f} (valor medio)",
+                     disabled=modelo_k == "kh", placeholder=f"{sum(NH_DAS[suelo_nh]) / 2:.0f} (valor medio)",
                      help="Vacío: el valor medio del rango de Das para la arena elegida.")
             f.widget(c3.number_input, "kh", "kh [kN/m3]", min_value=500.0, max_value=1e6, step=1000.0,
                      disabled=modelo_k != "kh",
                      help="Módulo de reacción horizontal. La rigidez por metro de pilote es kh D.")
+            f.widget(c3.number_input, "eps50", "eps50 de la arcilla", min_value=0.001, max_value=0.05, step=0.005,
+                     format="%.3f", disabled=modelo_k != "py",
+                     help="Deformación a la mitad de la resistencia: 0.02 en arcilla blanda, 0.01 en media y 0.005 "
+                          "en firme.")
             d = f.datos()
-            lat = calcular_lateral(d, pilote)
+            try:
+                lat = calcular_lateral(d, pilote, perfil)
+            except ValueError as e:
+                st.error(str(e))
+                st.stop()
             if lat is None:
                 st.info("No hay carga lateral en la cabeza (cuadro Cargas).")
             else:
@@ -408,7 +458,7 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
                 m[3].metric("Cortante máximo", f"{Vmax:,.1f} kN", help=f"a z = {zV:.2f} m")
                 if lat.modelo == "nh":
                     st.caption(f"Longitud característica T = (EI/nh)^(1/5) = {lat.T:.2f} m: pilote {lat.clasificacion}.")
-                else:
+                elif lat.modelo == "kh":
                     st.caption(f"beta = (kh D / 4 EI)^(1/4) = {lat.beta:.3f} 1/m: pilote {lat.clasificacion}.")
                 ana = lat.solucion_analitica()
                 if ana:
@@ -429,6 +479,21 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
         else:
             encabezado("Memoria de cálculo", "pilotes")
             _, _, _, a = calcular_asentamiento(d, perfil, pilote, r)
-            lat = calcular_lateral(d, pilote)
-            memorias = [r.resumen(), a.resumen()] + ([lat.resumen()] if lat else [])
+            memorias = [r.resumen(), a.resumen()]
+            if d.T > 0:
+                t = capacidad_traccion(perfil, r, d.factor_T, 78.5 if d.material == "acero" else 24.0)
+                memorias.insert(1, f"TRACCIÓN (NSR-10 H.4.4)\nT = {d.T:.1f} kN, T_adm = {d.factor_T:g} Qs/{r.FS_fuste:g} "
+                                   f"+ W' = {t['T_adm']:.1f} kN, con W' = {t['W']:.1f} kN: "
+                                   + ("cumple" if d.T <= t["T_adm"] else "NO CUMPLE"))
+            try:
+                cpt, lat = calcular_cpt(d, perfil, pilote), calcular_lateral(d, pilote, perfil)
+            except ValueError as e:
+                st.error(str(e))
+                st.stop()
+            if cpt:
+                memorias.append(f"COMPARACIÓN CON EL CPT (LCPC, Bustamante y Gianeselli, 1982)\nqca = {cpt['qca']:.0f} "
+                                f"kPa, kc = {cpt['kc']:g}: Qp = {cpt['Qp']:.1f} kN, Qs = {cpt['Qs']:.1f} kN, "
+                                f"Q_adm = Qp/3 + Qs/2 = {cpt['Q_adm']:.1f} kN")
+            if lat:
+                memorias.append(lat.resumen())
             f.memoria("\n\n".join(memorias), "Memoria de cálculo del pilote")

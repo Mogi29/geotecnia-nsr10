@@ -6,6 +6,7 @@ Se salta si Streamlit no está instalado (pip install -e ".[app,dev]")."""
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 pytest.importorskip("streamlit")
@@ -45,6 +46,9 @@ def test_memoria_en_word():
 
 
 # (página, cuadro, datos que se cambian): opciones que los valores por defecto no abren
+CPT = pd.DataFrame([(0.5 * i, 1.0 if i < 15 else 12.0, 20.0 if i < 15 else 60.0) for i in range(1, 41)],
+                   columns=["z [m]", "qc [MPa]", "fs [kPa]"])
+
 OPCIONES = [
     ("taludes", "analisis", {"agua": "linea", "q": 10.0, "qf": 30.0, "sismo": True}),
     ("muros", "dimensionamiento", {"hw": 2.0, "llave": 0.5}),
@@ -52,6 +56,9 @@ OPCIONES = [
     ("pantallas", "verificaciones", {"anclada": True, "h_agua": 1.0}),
     ("pantallas", "memoria", {"anclada": True}),
     ("licuacion", "deformaciones", {"metodo": "idriss", "pendiente": 1.0, "cara_H": 3.0, "cara_L": 30.0}),
+    ("pilotes", "capacidad", {"T": 100.0, "cpt": CPT}),
+    ("pilotes", "lateral", {"modelo_k": "py"}),
+    ("pilotes", "memoria", {"modelo_k": "py", "T": 100.0, "cpt": CPT}),
     ("licuacion", "memoria", {"metodo": "idriss"}),
 ]
 

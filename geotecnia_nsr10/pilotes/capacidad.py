@@ -15,6 +15,8 @@ Punta
 - En suelos c'-phi' se suma c' Nc*, con Nc* = (N* - 1) cot(phi')
   (principio de estados correspondientes).
 - Correlaciones con el SPT (Ec. 11.37 y 11.38): Meyerhof y Briaud.
+- Estrato más débil a una distancia H < 10 D bajo la punta (Meyerhof, 1976):
+  qp = q_débil + (qp - q_débil) H/(10 D).
 
 Fuste
 - Suelo con fricción: f = K sigma'_v tan(delta') (Ec. 11.41 y 11.42), con
@@ -31,7 +33,7 @@ Fuste
 
 NSR-10
 - H.4.4: la punta y la fricción se evalúan por separado; un pilote no
-  trabaja a tracción a menos que se diseñe para ello.
+  trabaja a tracción a menos que se diseñe para ello (capacidad_traccion).
 - H.4.7.1, Tabla H.4.7-1: factor de seguridad indirecto de la punta
   (3.0, 2.5 o 1.5 según la condición de carga).
 - H.4.7.2: la resistencia en la interfaz es tau_L = 2/3 tau_F (Ec. H.4.7-2)
@@ -461,14 +463,24 @@ def capacidad_pilote(perfil: PerfilSuelo, pilote: Pilote, metodo_punta: str = "m
     if metodo_punta == "vesic" and estrato_p.phi > 0 and not 25 <= estrato_p.phi <= 45:
         avisos.append("Las expresiones de mu_s y Delta de Vesić son para phi' entre 25° y 45°; "
                       "se usó el valor del extremo.")
-    frontera = 0.0
-    for e in perfil.estratos[:-1]:
+    frontera, qp = 0.0, punta["qp"]
+    for e, abajo in zip(perfil.estratos, perfil.estratos[1:]):
         frontera += e.espesor
-        if z_p + _TOL < frontera < z_p + 4 * pilote.D:
-            avisos.append(f"Hay un cambio de estrato a {frontera - z_p:.2f} m debajo de la punta (menos "
-                          "de 4 D). Si el estrato de abajo es más débil, la resistencia por punta puede "
-                          "ser menor.")
-            break
+        Hd = frontera - z_p
+        if not -_TOL < Hd < 10 * pilote.D:
+            continue
+        try:
+            debil = (punta_meyerhof if metodo_punta == "meyerhof" else punta_vesic)(
+                abajo, perfil.esfuerzo_efectivo(frontera), pilote.Ap)["qp"]
+        except ValueError:
+            avisos.append(f"Hay un cambio de estrato a {Hd:.2f} m debajo de la punta y no se puede calcular la "
+                          "punta en el estrato de abajo. Si es más débil, la resistencia por punta puede ser menor.")
+            continue
+        reducida = debil + (qp - debil) * max(Hd, 0.0) / (10 * pilote.D)
+        if reducida < punta["qp"]:
+            punta.update({"qp": reducida, "Qp": reducida * pilote.Ap, "qp sin reducir": qp, "qp abajo": debil})
+            avisos.append(f"La punta se redujo de {qp:.0f} a {reducida:.0f} kPa porque hay un estrato más débil a "
+                          f"{max(Hd, 0.0):.2f} m, menos de 10 D (Meyerhof, 1976).")
 
     # Fuste
     z_crit = relacion_critica * pilote.D if relacion_critica is not None else None
@@ -539,6 +551,22 @@ def capacidad_pilote(perfil: PerfilSuelo, pilote: Pilote, metodo_punta: str = "m
         z_critica=z_crit if z_crit is not None and z_crit < z_p and hay_friccion else None,
         z_neutro=z_neutro, avisos=avisos,
     )
+
+
+def capacidad_traccion(perfil: PerfilSuelo, r: ResultadoPilote, factor: float = 0.75, gamma: float = 24.0) -> dict:
+    """Capacidad a tracción de un pilote con su resultado a compresión.
+
+    T_adm = factor Qs / FS_fuste + W', sin punta, con W' el peso del pilote
+    sumergido bajo el nivel freático. factor: relación entre la fricción a
+    tracción y a compresión (en arena se suele usar de 0.7 a 0.8 y en arcilla 1).
+    gamma: peso unitario del pilote [kN/m3]. Solo cuenta la fricción positiva.
+    """
+    if not 0 < factor <= 1:
+        raise ValueError("La relación entre la fricción a tracción y a compresión debe estar entre 0 y 1")
+    p = r.pilote
+    seco = p.L if perfil.nivel_freatico is None else min(max(perfil.nivel_freatico - p.z_cabeza, 0.0), p.L)
+    W = p.Ap * (gamma * p.L - perfil.gamma_w * (p.L - seco))
+    return {"factor": factor, "W": W, "Tu": factor * r.Qs + W, "T_adm": factor * r.Qs / r.FS_fuste + W}
 
 
 def _lambda_fuste(perfil: PerfilSuelo, pilote: Pilote, zs: list[float]) -> dict:

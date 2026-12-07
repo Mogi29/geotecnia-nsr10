@@ -18,9 +18,11 @@ import math
 
 import pytest
 
-from geotecnia_nsr10.pilotes import (Pilote, alfa_das, alfa_nsr10, analisis_lateral, asentamiento_pilote,
-                                     capacidad_pilote, factor_lambda, friccion_spt, modulo_concreto,
+from geotecnia_nsr10.pilotes import (Pilote, alfa_das, alfa_nsr10, analisis_lateral, analisis_py, asentamiento_pilote,
+                                     capacidad_lcpc, capacidad_pilote, capacidad_traccion, factor_lambda, friccion_spt, modulo_concreto,
                                      n_sigma_vesic, nq_meyerhof, punta_spt, repartir_carga)
+from geotecnia_nsr10.ensayos import SondeoCPT
+from geotecnia_nsr10.pilotes.curvas_py import pu_arcilla, pu_arena, reaccion
 from geotecnia_nsr10.suelo.perfil import Estrato, PerfilSuelo
 
 # ---------------------------------------------------------------------------
@@ -347,3 +349,69 @@ def test_lateral_errores_y_tabla():
     filas = r.tabla()
     assert filas[0]["z [m]"] == 0 and filas[-1]["z [m]"] == pytest.approx(25)
     assert "Desplazamiento de la cabeza" in r.resumen()
+
+
+# ---------------------------------------------------------------------------
+# Tracción, estrato débil bajo la punta, CPT y curvas p-y (cálculo a mano)
+# ---------------------------------------------------------------------------
+
+
+def test_traccion():
+    perfil = PerfilSuelo([Estrato(20, 18, gamma_sat=18, c=50)], nivel_freatico=4)
+    r = capacidad_pilote(perfil, Pilote(0.5, 10))
+    t = capacidad_traccion(perfil, r, factor=0.8)
+    # W' = 0.19635 (24 x 10 - 9.81 x 6) = 35.57 kN
+    assert t["W"] == pytest.approx(35.57, abs=0.01)
+    assert t["T_adm"] == pytest.approx(0.8 * r.Qs / 1.5 + 35.57, abs=0.01)
+    with pytest.raises(ValueError):
+        capacidad_traccion(perfil, r, factor=1.2)
+
+
+def test_estrato_debil_bajo_la_punta():
+    def qp(espesor, c_abajo):
+        perfil = PerfilSuelo([Estrato(espesor, 18, c=100), Estrato(20, 18, c=c_abajo)])
+        return capacidad_pilote(perfil, Pilote(0.5, 10)).punta["qp"]
+    # 9 x 100 = 900 arriba y 9 x 20 = 180 abajo, a 2 m: 180 + 720 x 2/5 = 468 kPa
+    assert qp(12, 20) == pytest.approx(468)
+    assert qp(15, 20) == pytest.approx(900)  # a 10 D ya no influye
+    assert qp(12, 200) == pytest.approx(900)  # un estrato más firme no la aumenta
+
+
+def test_lcpc():
+    # Arena con qc = 10 MPa (Ic < 2.6): kc = 0.40 preexcavado, 0.50 hincado; f = 10000/100 = 100 > 80 kPa
+    perfil = PerfilSuelo([Estrato(20, 19, phi=35)])
+    s = SondeoCPT(perfil, [(0.5 * i, 10000, 50) for i in range(1, 31)])
+    r = capacidad_lcpc(s, Pilote(0.5, 10))
+    assert r["qp"] == pytest.approx(4000)
+    assert r["Qs"] == pytest.approx(math.pi * 0.5 * 10 * 80)
+    assert r["Q_adm"] == pytest.approx(r["Qp"] / 3 + r["Qs"] / 2)
+    assert capacidad_lcpc(s, Pilote(0.5, 10, tipo="hincado"))["qp"] == pytest.approx(5000)
+    with pytest.raises(ValueError, match="llega"):
+        capacidad_lcpc(s, Pilote(0.5, 18))
+
+
+def test_resistencia_lateral_ultima():
+    # phi = 30: Kp = 3, C2 = 2.667, C3 = 9 (3 + 0.4 x 0.5774) - 0.333 = 28.74;
+    # C1 = 1.732 [3 x 0.2679 + 0.4 (0.5774 x 0.8660 x 2.0353 - 0.2679)] = 1.911
+    assert pu_arena(2, 0.5, 30, 36) == pytest.approx((1.911 * 2 + 2.667 * 0.5) * 36, rel=1e-3)
+    assert pu_arena(50, 0.5, 30, 900) == pytest.approx(28.74 * 0.5 * 900, rel=1e-3)
+    # arcilla: (3 + 36/50 + 0.5 x 2/0.5) 50 x 0.5 = 143 kN/m; límite 9 cu D = 225
+    assert pu_arcilla(2, 0.5, 50, 36) == pytest.approx(143)
+    assert pu_arcilla(30, 0.5, 50, 500) == pytest.approx(225)
+    # en y50 la arcilla moviliza la mitad
+    perfil = PerfilSuelo([Estrato(20, 18, c=50)])
+    assert reaccion(perfil, 0.5, 2, 2.5 * 0.01 * 0.5, 1, 0.01) == pytest.approx(143 / 2)
+
+
+def test_curvas_py():
+    perfil, pil = PerfilSuelo([Estrato(30, 18, phi=32)]), Pilote(0.6, 15)
+    # con carga pequeña coincide con k = nh z; con carga grande se desplaza más
+    chica, lineal = analisis_py(pil, perfil, 1, k=6000), analisis_lateral(pil, 1, nh=6000)
+    assert chica.y_cabeza == pytest.approx(lineal.y_cabeza, rel=1e-3)
+    grande = analisis_py(pil, perfil, 400, k=6000)
+    assert grande.y_cabeza > 1.3 * 400 * lineal.y_cabeza
+    # equilibrio: la suma de las reacciones es H
+    z, p = grande.z, grande.reaccion
+    assert sum((a + b) / 2 * (z[1] - z[0]) for a, b in zip(p, p[1:])) == pytest.approx(400, rel=0.01)
+    with pytest.raises(ValueError, match="diámetro|converge"):
+        analisis_py(Pilote(0.6, 3), perfil, 2000, k=6000)

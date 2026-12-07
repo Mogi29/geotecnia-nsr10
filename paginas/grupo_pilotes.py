@@ -31,7 +31,7 @@ encabezado("Grupos de pilotes", "grupos_pilotes", nivel="title")
 ESTRATOS_INICIALES = pd.DataFrame([
     ["Relleno", 1.5, 17.0, None, 0.0, 28.0, None, None, None, None, None, None],
     ["Arcilla media", 7.5, 17.5, 18.0, 50.0, 0.0, None, None, None, None, None, None],
-    ["Arena densa", 12.0, 19.0, 20.0, 0.0, 34.0, 50000.0, None, None, None, None, None],
+    ["Arena densa", 14.0, 19.0, 20.0, 0.0, 34.0, 50000.0, None, None, None, None, None],
     ["Arcilla firme", 6.0, 19.0, 19.0, 120.0, 0.0, None, 0.20, 0.04, 0.70, 2.0, None],
 ], columns=list(COLUMNAS))
 
