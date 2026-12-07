@@ -1,8 +1,12 @@
-"""Cimentaciones superficiales: capacidad portante y diseño de zapatas aisladas."""
+"""Cimentaciones superficiales: capacidad portante y diseño de zapatas aisladas,
+medianeras, esquineras y combinadas."""
 
 from .capacidad import ParametrosSuelo, capacidad_portante, capacidad_portante_perfil
 from .diseno import Cargas, Columna, Materiales, Opciones, ResultadoZapata, disenar_zapata, revisar_zapata
+from .medianeras import ResultadoMedianera, disenar_medianera
+from .combinada import ResultadoCombinada, disenar_combinada
 
 __all__ = ["Cargas", "Columna", "Materiales", "Opciones", "ResultadoZapata",
            "disenar_zapata", "revisar_zapata", "ParametrosSuelo", "capacidad_portante",
-           "capacidad_portante_perfil"]
+           "capacidad_portante_perfil", "ResultadoMedianera", "disenar_medianera",
+           "ResultadoCombinada", "disenar_combinada"]

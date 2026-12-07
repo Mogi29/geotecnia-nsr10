@@ -10,7 +10,7 @@ Librería en Python para el diseño geotécnico según la **NSR-10**, organizada
 
 ```bash
 pip install -e ".[app,dev]"    # instalación en modo editable
-pytest -v                      # 277 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
+pytest -v                      # 296 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
 streamlit run app.py           # interfaz web en http://localhost:8501
 python ejemplos/ejemplo_basico.py
 python ejemplos/ejemplo_perfil.py
@@ -67,6 +67,8 @@ geotecnia_nsr10/
                          capacidad_portante (suelo homogéneo) y capacidad_portante_perfil (con NF);
                          capacidad_franja_inclinada (inclinación de Meyerhof, para muros)
     dimensionamiento.py  B x L con cargas de servicio, q_ef = q_adm - gamma_prom*Df, presiones trapezoidales
+    medianeras.py        disenar_medianera (borde y esquina, viga de contrapeso), punzonamiento_excentrico
+    combinada.py         disenar_combinada (dos columnas): fuerzas_seccion, diagramas, franjas transversales
     diseno.py            orquestador: Cargas, Columna, Materiales, Opciones -> ResultadoZapata
   pilotes/
     geometria.py         Pilote: sección circular o cuadrada, tipo de instalación, Ap, p, I y Ep
@@ -102,7 +104,7 @@ tests/                   test_perfil, test_capacidad, test_capacidad_perfil, tes
                          test_pilotes, test_grupo_pilotes, test_licuacion, test_app (humo de la app: cada página y cada cuadro)
 ejemplos/                ejemplo_basico.py (q_adm dada y suelo homogéneo), ejemplo_perfil.py (perfil y zapata con NF)
 app.py                   enrutador de la app: st.navigation con los módulos agrupados por secciones
-paginas/                 inicio, zapatas, pilotes, grupo_pilotes, asentamientos, muros, empujes, pantallas, taludes, licuacion, spt, cpt y ayuda
+paginas/                 inicio, zapatas, medianeras, pilotes, grupo_pilotes, asentamientos, muros, empujes, pantallas, taludes, licuacion, spt, cpt y ayuda
                          (una página por módulo)
 ayuda/                   un archivo Markdown por tema de ayuda (texto propio, ecuaciones en LaTeX)
 ayuda_app.py             ARBOL de temas, encabezado (título + botón ?), ventana de ayuda y buscador
@@ -145,7 +147,8 @@ Recibe exactamente una de tres fuentes de capacidad: `q_adm`, `suelo=ParametrosS
 - **Nivel freático en la capacidad portante:** q = σ'(Df) y γ_eq = [σ'(Df + B) − σ'(Df)] / B. Esto reproduce exactamente los casos I, II y III de Das y funciona con varios estratos. c y φ son los del estrato de apoyo; si hay un cambio de estrato entre Df y Df + B solo se emite un aviso (Meyerhof y Hanna está pendiente). El perfil debe llegar al menos hasta Df + B, si no se lanza `ValueError`.
 - **Excentricidad grande:** `presiones_suelo(P, Mx, My, B, L)` da (q_max, q_min, fracción en contacto) sin tracción. En una dirección es exacta (contacto 3(B/2 − e)); en dos se resuelve el plano de presiones en una malla de 60 × 60 con Newton y búsqueda lineal (sin ella la iteración del conjunto activo oscilaba con n = 60); se valida con la pirámide de una esquina (q_max = 6P/(ab)). Por defecto `contacto_min = None` y se exige el núcleo, como antes. La presión última siempre se calcula sin tracción. Al agrandar L por el ancho de la columna ahora también se recalculan q_max y q_min (antes quedaban las del L anterior).
 - **Presión real en el diseño estructural:** `plano_presiones` da el plano q = max(0, a + b x + c y) de cada combinación mayorada (lineal, triangular exacto o el numérico del contacto parcial). `_solicitaciones` lo integra con el punto medio (40 × 40 por zona): punzonamiento Pu − ∫ dentro de b0, cortante más allá de d de la cara y momento en la cara, el mayor de los dos lados y de las dos combinaciones. A las funciones de `concreto` se les pasa la presión uniforme equivalente que da ese Vu, así que no cambiaron. Sin momentos el resultado es idéntico al anterior. `qu` del resultado sigue siendo la presión máxima (para la memoria). Con momentos, el punzonamiento suma la transferencia por excentricidad del cortante (C.11.11.7.1 y .2, Ec. C.11-37, C.11-38 y C.13-1, verificadas en el PDF): `concreto.esfuerzo_punzonamiento` con el momento completo de la columna (no se descuenta la reacción dentro de b0) y los dos momentos sumados en la esquina; `relacion` pasa a ser vu / phi vn. Solo para columna interior.
-- **Posición de la columna:** en una zapata aislada centrada la columna siempre es interna (αs = 40). `concreto.punzonamiento(..., posicion="borde"|"esquinera")` ya calcula el perímetro de 3 o 2 lados con αs de 30 o 20, pero el diseño completo no lo usa todavía. Queda listo para las zapatas medianeras. No incluye la transferencia de momento por excentricidad del cortante (C.11.11.7).
+- **Posición de la columna:** en una zapata aislada centrada la columna siempre es interna (αs = 40). `concreto.punzonamiento(..., posicion="borde"|"esquinera")` ya calcula el perímetro de 3 o 2 lados con αs de 30 o 20, sin transferencia de momento. Las medianeras y combinadas usan `medianeras.punzonamiento_excentrico`: sección de menor perímetro (C.11.11.1.2) entre la de 4 lados y las prolongadas hasta un borde, con Vu y M del equilibrio del bloque que encierra; da lo mismo que `esfuerzo_punzonamiento` en una columna interior.
+- **Medianeras y combinadas:** con viga de contrapeso la zapata se diseña con toda la reacción R y voladizos desde la columna (la viga no ayuda), y el momento en la dirección de la viga no entra en el punzonamiento. Sin viga el contacto es 1.5 c1 (mínimo del 50 %) y solo sirven cargas pequeñas. El gancho se reduce con C.12.5.3 (a y d). La combinada exige la resultante en el tercio medio y momentos solo a lo largo. La presión admisible es dato. Pruebas a mano, sin ejemplo de libro.
 - **Proyecto de referencia:** se revisó `santiagovasquez1/DisenioZapatasWeb` (Angular, 2020, **sin licencia**: no copiar código) solo para sacar ideas de funciones. Errores que no hay que repetir: un factor fijo de 1.4 sobre la presión de servicio y calcular d sin descontar el diámetro de la barra.
 - **Taludes:** el perfil se mide desde la corona; pie en (0, 0), la masa desliza hacia −x. La base de cada dovela usa la longitud exacta del arco. En Bishop, el límite m_α ≥ 0.2 se aplica **solo** a dovelas del pie (α < 0); aplicarlo a dovelas casi verticales junto a la corona bajaba el FS hasta un 10 %. La superficie de falla es el tramo continuo del arco que sale por la corona: si el arco toca el terreno en el pie, termina ahí (círculos de pie de Taylor con el punto más bajo a la izquierda del pie). Se rechazan los círculos cuyo arco inferior llega a la vertical sin salir a la superficie. El nivel freático debe estar a la altura del pie o más abajo (`ValueError` si no). Spencer: para cada θ se itera el FS de momentos y el de fuerzas (mismo límite m ≥ 0.2 en el pie) y se busca el cambio de signo de su diferencia desde θ = 0 hasta 60° y luego hasta −10°, con bisección; con φ = 0 en toda la superficie devuelve el FS exacto con θ = None (en círculos profundos la ecuación de fuerzas no tiene solución). `buscar_circulo_critico(..., "spencer")` busca con Bishop y calcula Spencer en ese círculo. Sobrecarga y sismo son datos de `Talud` (`kh`, `q`, `franja`, que reutiliza `SobrecargaFranja`): la sobrecarga se suma a W y también recibe kh, aplicada en la superficie; `dovelas` entrega `E` (inercia) y `mueve` (momento actuante / R), que usan los tres métodos. La malla de centros llega a 6 H: con 3 H el FS quedaba hasta 1 % alto en taludes tendidos con sismo o sobrecarga. El fondo del perfil se revisa en el punto más bajo del arco, no por dovela, para que no dependa de n. En la app, cada etapa es estática o seudoestática y usa su FS mínimo. Línea piezométrica (`Talud.piezometrica`): reemplaza al NF del perfil, se recorta en la superficie y u usa la altura vertical. `probabilidad_falla`: c y φ lognormales por estrato, Bishop en el círculo crítico medio, `random` de la biblioteca estándar con semilla fija. Las dovelas y la búsqueda sirven para cualquier terreno con los métodos de `Talud` (`superficie`, `columna`, `suelo`, `carga_corona`, `fondo`, `quiebres`, `region_centros`, `puntos_de_paso`): `muros/general.py` (`ConjuntoMuro`) los reutiliza y rechaza los círculos que cortan el muro; usa 200 dovelas en el FS final porque el peso salta en las caras.
 - **Licuación:** procedimiento simplificado del NCEER (Youd et al., 2001), que la NSR-10 H.7.4.5 admite como método determinístico reconocido; no hay ejemplo resuelto en `../libros` (Das no trae, el PDF de Phoon es una muestra de 55 páginas), así que las pruebas son cálculos a mano. rd de Liao y Whitman hasta 30 m (0.5 debajo), MSF de Idriss, Kσ de Hynes y Olsen solo con σ'v > 100 kPa (f = 0.7 por defecto). No se evalúan los ensayos sobre el NF, en estratos con φ = 0 y c > 0 (la NSR-10 pide IP, wn y LL) ni con (N1)60cs ≥ 30. El FS mínimo lo da el usuario (1.0 por defecto): la NSR-10 no lo fija. `metodo="idriss"` usa los factores de `licuacion/idriss.py` (Idriss y Boulanger, 2008) y `deformaciones.py` da el asentamiento y el corrimiento con las ecuaciones en función de Dr; ninguna referencia está en `../libros`, así que las pruebas son cálculos a mano y comparaciones entre métodos. amax la da el usuario (microzonificación, respuesta de sitio o Aa·Fa).
@@ -276,6 +279,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 54. Pilotes: tracción, LCPC, estrato débil bajo la punta y curvas p-y
 55. Pilotes: flexocompresión, punzonamiento combinado, puntal-tensor y base de la columna (C.15.8)
 56. Zapatas: Meyerhof y Hanna, `revisar_zapata` y tamaño por asentamiento
+57. Zapatas medianeras, esquineras y combinadas
 
 ## Pendientes, en orden sugerido
 
@@ -286,8 +290,8 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 5. **Licuación y pilotes:** nada pendiente. La flexocompresión del pilote usa solo la dirección x del método de resortes.
 6. **CPT:** nada pendiente.
 7. **Zapatas aisladas:** nada pendiente. Meyerhof y Hanna no cubre un estrato débil sobre uno firme (se usa el de apoyo).
-9. Zapatas medianeras y esquineras: punzonamiento de borde con C.11.11.7 y presiones con la columna excéntrica.
-10. Cuadro de varias zapatas con exportación a Excel; unidades tonf y kgf/cm²; presión trapezoidal real en el diseño; zapatas medianeras y combinadas.
+8. **Medianeras y combinadas:** perfil de suelo y asentamientos (hoy q_adm es dato); combinada trapezoidal.
+9. Cuadro de varias zapatas con exportación a Excel; unidades tonf y kgf/cm².
 
 ## Ruta de aprendizaje acordada
 

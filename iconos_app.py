@@ -47,6 +47,11 @@ _DIBUJOS = {
         + f'<path d="M17 51 Q32 63 47 51" fill="none" stroke="{ACENTO}" stroke-width="2.5" '
           f'stroke-dasharray="4 2.5"/>'
     ),
+    "medianeras": (
+        _terreno(24)
+        + f'<line x1="12" y1="8" x2="12" y2="56" stroke="{ACENTO}" stroke-width="2.2" stroke-dasharray="4 2.5"/>'
+        + _rect(14, 9, 8, 32) + _rect(44, 9, 8, 32) + _rect(22, 33, 22, 7) + _rect(14, 40, 20, 8) + _rect(39, 40, 17, 8)
+    ),
     "pilotes": (
         _terreno(20)
         + _rect(19, 13, 26, 8) + _rect(29, 21, 6, 30)

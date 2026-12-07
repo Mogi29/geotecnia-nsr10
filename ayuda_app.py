@@ -31,6 +31,7 @@ ARBOL = {
     "Teoría": {
         "capacidad": "Capacidad portante",
         "zapatas": "Diseño estructural de zapatas",
+        "medianeras": "Zapatas medianeras, esquineras y combinadas",
         "asentamientos": "Asentamientos",
         "spt": "Ensayo SPT: correcciones y correlaciones",
         "cpt": "Ensayo CPT: clasificación y correlaciones",

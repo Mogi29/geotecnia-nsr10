@@ -16,6 +16,7 @@ MODULOS = {
     "": [st.Page("paginas/inicio.py", title="Inicio", icon=":material/home:", default=True)],
     "Cimentaciones": [
         st.Page("paginas/zapatas.py", title="Zapatas aisladas", icon=":material/foundation:"),
+        st.Page("paginas/medianeras.py", title="Zapatas medianeras y combinadas", icon=":material/border_left:"),
         st.Page("paginas/pilotes.py", title="Pilotes", icon=":material/vertical_align_bottom:"),
         st.Page("paginas/grupo_pilotes.py", title="Grupos de pilotes", icon=":material/view_module:"),
         st.Page("paginas/asentamientos.py", title="Asentamientos", icon=":material/south:"),

@@ -17,9 +17,12 @@ MODULOS = [
     ("zapatas", "Zapatas aisladas", "Cimentaciones", "zapatas",
      "Dimensionamiento en planta, capacidad portante con perfil de suelo y nivel freático, "
      "asentamientos y diseño estructural con despiece y cantidades.", True),
+    ("medianeras", "Zapatas medianeras y combinadas", "Cimentaciones", "medianeras",
+     "Zapatas medianeras y esquineras, con viga de contrapeso o sin ella, y combinadas de dos "
+     "columnas, con punzonamiento de borde y refuerzo.", True),
     ("pilotes", "Pilotes", "Cimentaciones", "pilotes",
-     "Capacidad axial por punta y fricción (Meyerhof, Vesić, alfa, beta y lambda) con los factores "
-     "de la NSR-10, fricción negativa, asentamiento y carga lateral.", True),
+     "Capacidad axial por punta y fricción (Meyerhof, Vesić, alfa, beta, lambda y LCPC) con los factores "
+     "de la NSR-10, fricción negativa, tracción, asentamiento y carga lateral con curvas p-y.", True),
     ("grupo_pilotes", "Grupos de pilotes", "Cimentaciones", "grupos_pilotes",
      "Capacidad del grupo (suma, bloque y eficiencia), reparto con el dado rígido, asentamiento "
      "y diseño estructural del dado y de los pilotes.", True),
@@ -28,19 +31,19 @@ MODULOS = [
      "y curva de asentamiento en el tiempo de una cimentación rectangular.", True),
     ("muros", "Muros de contención", "Estructuras de contención", "muros",
      "Muros en voladizo y de gravedad: volcamiento, deslizamiento, excentricidad y capacidad "
-     "portante con la Tabla H.6.9-1, sismo y refuerzo del voladizo.", True),
+     "portante con la Tabla H.6.9-1, estabilidad general, agua, sismo y refuerzo del voladizo.", True),
     ("empujes", "Empujes de tierras", "Estructuras de contención", "empujes",
      "Coeficientes de Rankine, Coulomb y Mononobe-Okabe y diagrama de presiones sobre un perfil "
      "con nivel freático y sobrecarga.", True),
     ("pantallas", "Pantallas", "Estructuras de contención", "pantallas",
      "Tablestacas en arena, en voladizo o ancladas: profundidad de empotramiento, fuerza en el "
-     "ancla y momento máximo con el diagrama de presión neta.", True),
+     "ancla, momento máximo, estabilidad general, sifonamiento y tirante.", True),
     ("taludes", "Taludes", "Estabilidad", "taludes",
      "Bishop simplificado, Spencer y Fellenius con búsqueda del círculo crítico en un perfil de estratos "
-     "con nivel freático, sobrecargas y sismo.", True),
+     "con agua, sobrecargas y sismo, y probabilidad de falla.", True),
     ("licuacion", "Licuación", "Estabilidad", "licuacion",
-     "Factor de seguridad contra la licuación en cada ensayo SPT (Youd et al., 2001), con la "
-     "corrección por finos, la magnitud y el tamizado de la NSR-10.", True),
+     "Factor de seguridad contra la licuación en cada ensayo SPT (Youd et al. o Idriss y Boulanger), "
+     "tamizado de la NSR-10, asentamiento y corrimiento lateral.", True),
     ("spt", "Ensayo SPT", "Ensayos de campo", "spt",
      "Corrección a N60 y (N1)60 y correlaciones de ángulo de fricción, densidad relativa, "
      "resistencia no drenada y módulo de elasticidad.", True),
@@ -128,11 +131,3 @@ with acerca:
         "final de cada módulo está la memoria de cálculo.\n"
         "- Todos los módulos usan la librería `geotecnia_nsr10`, validada con pruebas automáticas "
         "contra ejemplos resueltos de los libros de texto.")
-    st.subheader("En preparación")
-    st.markdown(
-        "- Pilotes: curvas p-y no lineales, capacidad a tracción y flexión del pilote con la carga "
-        "lateral.\n"
-        "- Ensayo CPT y licuación a partir del CPT.\n"
-        "- Asentamientos de una cimentación cualquiera en su propia página.\n"
-        "- Taludes con sobrecargas, nivel freático inclinado y sismo seudoestático.\n"
-        "- Exportar la memoria de cálculo a Word o PDF.")
