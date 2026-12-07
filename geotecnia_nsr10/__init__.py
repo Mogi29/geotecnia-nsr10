@@ -12,4 +12,4 @@ Subpaquetes:
   a todos los elementos de concreto (zapatas, muros, dados de pilotes).
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
