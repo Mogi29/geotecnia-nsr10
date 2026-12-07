@@ -125,6 +125,7 @@ OPCIONES = [
     ("muros", "dimensionamiento", {"hw": 2.0, "llave": 0.5}),
     ("muros", "memoria", {"tipo": "gravedad", "hw": 1.0}),
     ("pantallas", "verificaciones", {"anclada": True, "h_agua": 1.0}),
+    ("pantallas", "verificaciones", {"anclada": True, "arcilla": True, "h_agua": 1.0, "inc": 5.0}),
     ("pantallas", "memoria", {"anclada": True}),
     ("licuacion", "deformaciones", {"metodo": "idriss", "pendiente": 1.0, "cara_H": 3.0, "cara_L": 30.0}),
     ("pilotes", "capacidad", {"T": 100.0, "cpt": CPT}),

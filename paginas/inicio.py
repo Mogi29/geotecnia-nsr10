@@ -36,7 +36,7 @@ MODULOS = [
      "Coeficientes de Rankine, Coulomb y Mononobe-Okabe y diagrama de presiones sobre un perfil "
      "con nivel freático y sobrecarga.", True),
     ("pantallas", "Pantallas", "Estructuras de contención", "pantallas",
-     "Tablestacas en arena, en voladizo o ancladas: profundidad de empotramiento, fuerza en el "
+     "Tablestacas en arena o arcilla, en voladizo o ancladas: profundidad de empotramiento, fuerza en el "
      "ancla, momento máximo, estabilidad general, sifonamiento y tirante.", True),
     ("taludes", "Taludes", "Estabilidad", "taludes",
      "Bishop simplificado, Spencer y Fellenius con búsqueda del círculo crítico en un perfil de estratos "

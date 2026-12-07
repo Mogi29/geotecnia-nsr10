@@ -10,7 +10,7 @@ Librería en Python para el diseño geotécnico según la **NSR-10**, organizada
 
 ```bash
 pip install -e ".[app,dev]"    # instalación en modo editable
-pytest -v                      # 327 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
+pytest -v                      # 332 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
 streamlit run app.py           # interfaz web en http://localhost:8501
 python ejemplos/ejemplo_basico.py
 python ejemplos/ejemplo_perfil.py
@@ -52,9 +52,9 @@ geotecnia_nsr10/
     presiones.py         diagrama de Rankine sobre el perfil (c sin tracción, NF, sobrecarga), empuje y brazo
     franja.py            SobrecargaFranja: presión (Das Ec. 7.33) y fuerza con su posición (Jarquio), para muros
   pantallas/
-    tablestacas.py       Tablestaca (arena, Rankine, NF a L1 igual a los dos lados), analizar_tablestaca:
-                         voladizo (cuártica 9.16) y anclada con soporte libre (cúbica 9.67); Mmax integrando
-                         el diagrama de presión neta -> ResultadoTablestaca (Das, cap. 9)
+    tablestacas.py       Tablestaca (arena o arcilla bajo el dragado, agua a distinto nivel), analizar_tablestaca:
+                         voladizo y anclada con soporte libre; Mmax integrando el diagrama de presión
+                         neta -> ResultadoTablestaca (Das)
   taludes/
     circular.py          Talud, Circulo, dovelas, Fellenius, Bishop, Spencer, buscar_circulo_critico
   muros/
@@ -164,7 +164,7 @@ Recibe exactamente una de tres fuentes de capacidad: `q_adm`, `suelo=ParametrosS
 - **App y ayuda:** el usuario usa sobre todo GEO5 y le gustan sus módulos y su ayuda con el signo ?. La app sigue esa idea: módulos en el menú lateral (`st.navigation` con secciones) y ayuda en tres niveles: `help=` en cada dato, botón ? por cuadro que abre `st.dialog` con la teoría, y página de ayuda con árbol y buscador (el tema va en `?tema=`). Los textos son propios; de GEO5 solo se toman ideas. Detalles de Streamlit 1.67: `encabezado` usa `st.container(horizontal=True)` porque con `st.columns` el botón ? quedaba sin espacio en columnas angostas; las tablas de resultados van con `mostrar_tabla`, que pasa `placeholder="—"` (`st.dataframe` escribe None en las celdas vacías y el `na_rep` del Styler no lo cambia). La clave del botón ? sale del tema y del título, así que dos `encabezado` con el mismo título y tema en una página dan `StreamlitDuplicateElementKey`. Los valores por defecto de cada página deben dar un caso que cumpla, para que la demostración se vea bien.
 - **Marco de cuadros (`flujo_app.py`):** la página de inicio es una cuadrícula de tarjetas como el lanzador de GEO5. Cada módulo usa `Flujo(pagina, CUADROS, comun={...}, etapa={...})`: panel de cuadros a la derecha en el orden del flujo de trabajo de GEO5 (Proyecto, Configuración, perfil y suelos, agua, geometría, cargas, métodos; luego los cuadros de resultados, cada uno con sus propios parámetros arriba, y la memoria al final), el dibujo del modelo siempre arriba (`f.dibujo`) y el cuadro activo abajo (`f.cuadro`). Los datos se guardan en `st.session_state["_flujo_{pagina}"]`; un dato vive en `comun` o en la etapa según dónde esté su valor por defecto, y una etapa nueva copia la activa. `f.widget(st.number_input, "nombre", etiqueta, ...)` crea el widget sin `value` (lo siembra desde el almacén) y guarda el valor; `f.tabla` hace lo mismo con `st.data_editor` sobre una copia base fija. Los valores por defecto que dependen de otros datos son `None` con `placeholder` (Es, nh, delta, borde, construcción). La configuración se edita en `st.dialog` y solo se guarda con Aceptar. El cuadro de memoria usa `f.memoria(texto, titulo)`: muestra el texto y los botones de descarga en .txt, .pdf (`memoria_pdf`, con matplotlib, sin librería nueva) y .docx (`memoria_docx`, python-docx del extra `app`; si no está instalado solo se ofrece el .txt). El autor del .pdf y del .docx es el del cuadro Proyecto (la app lo genera para cualquier usuario), con `comments` vacío. Etapas: empujes (NF y sobrecarga), taludes (agua, sobrecarga y sismo) y muros (agua, sobrecarga y sismo); zapatas, pilotes, grupos, asentamientos, SPT, CPT y licuación no las usan. Para probar todos los cuadros sin navegador: hacer clic en cada botón `{pagina}_cuadro_{clave}` con `AppTest` y revisar `at.exception` y `at.error`.
 - **Unidades en la app:** los datos guardados y el cálculo van siempre en kN, kPa y MPa. `Flujo.widget`, `Flujo.tabla`, `mostrar_tabla` y `metrica` convierten al mostrar, según la unidad entre corchetes de la etiqueta o columna, así que un dato nuevo solo necesita su unidad entre corchetes. Las métricas con fuerza o presión van con `metrica(col, ...)`, no con `col.metric(...)`. Lo leído se redondea a 10 cifras para que la ida y vuelta no lo saque de sus límites. Dibujos, notas, memorias y la ventana de Configuración quedan en SI.
-- **Pantallas:** solo arena (c' = 0), el mismo phi arriba y abajo del dragado, NF a L1 y al mismo nivel a los dos lados (o sin agua: L2 = 0 y gamma bajo el dragado). Las raíces de la cuártica y de la cúbica se buscan por bisección. El momento se integra con el trapecio en 4000 pasos (el ancla como carga puntual). Das redondea L4 (4.8 y 2.7 en los ejemplos 9.1 y 9.5; sus propias ecuaciones dan 4.747 y 2.682), por eso su F y su Mmax del 9.5 (115 y 344.9) difieren de los exactos (116.1 y 352.0). Faltan: arcilla (Das 9.6 y 9.15), soporte fijo, reducción de momentos de Rowe y empuje de una diferencia de agua. `verificaciones.py`: estabilidad general (círculos por la punta o más abajo, con γ' y sin u porque el agua está igual a los dos lados), sifonamiento con i = h/(πD) y tirante (Das, Ec. 9.96).
+- **Pantallas:** arena detrás (c' = 0); bajo el dragado la misma arena o arcilla (`c`, φ = 0, FS_Kp divide a c). `_diagrama(t, D)` da la presión neta n hasta la punta y m (pasivo atrás); D sale por bisección de un solo equilibrio de momentos (respecto al ancla, o a la punta con L5 = −2A/(m − n)), que equivale a la cuártica, la cúbica y las cuadráticas de Das. `h_agua`: en arena i = h/(L2 + 2D) uniforme a lo largo de la pantalla (deducción propia, pruebas a mano); en arcilla sin flujo. El momento se integra con el trapecio en 4000 pasos (el ancla como carga puntual). Das redondea (4.8 y 2.7 en los ejemplos 9.1 y 9.5, 1.6 en el 14.11) y el Mmax del 14.12 (225.66) tiene un error de cuentas. `verificaciones.py`: estabilidad general (círculos por la punta o más abajo; con h_agua, u = γw h detrás), sifonamiento con i = h/(πD), tirante (Das, Ec. 9.96) y `reduccion_rowe` (tablas leídas de las figuras 14.25 y 14.33 de Das 8.ª ed.; fuera de ellas, del lado rígido, factor 1). Falta el soporte fijo: no hay fuente (Das 8.ª y Bowles 5.ª solo lo mencionan).
 - **Inspiración de alcance:** GEO5 (programas separados que comparten el suelo). Nombre, interfaz y textos propios; sus manuales de verificación solo sirven para comparar resultados.
 
 ## Valores de validación (verificados a mano)
@@ -291,6 +291,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 60. Taludes: embalse sobre el terreno
 61. Correcciones de la revisión en el navegador
 62. Comparación con los libros: licuación, LCPC y zapatas combinadas
+63. Pantallas: arcilla, agua a distinto nivel y reducción de Rowe
 
 ## Pendientes, en orden sugerido
 

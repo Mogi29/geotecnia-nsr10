@@ -1,5 +1,5 @@
-"""Módulo de pantallas: tablestaca en arena, en voladizo o anclada con soporte
-libre (Das, cap. 9), con el marco de cuadros de flujo_app.py (sin etapas)."""
+"""Módulo de pantallas: tablestaca en arena o arcilla, en voladizo o anclada con
+soporte libre (Das), con el marco de cuadros de flujo_app.py (sin etapas)."""
 
 import matplotlib.pyplot as plt
 import streamlit as st
@@ -7,7 +7,7 @@ import streamlit as st
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.pantallas import (Tablestaca, analizar_tablestaca, disenar_tirante, estabilidad_general,
-                                       sifonamiento)
+                                       reduccion_rowe, sifonamiento)
 from unidades_app import metrica
 from utilidades_app import mostrar_tabla
 
@@ -25,13 +25,14 @@ CUADROS = [
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
 ]
 CONFIGURACION = [
-    Opcion("FS_Kp", "Factor de seguridad sobre Kp", st.number_input, {
+    Opcion("FS_Kp", "Factor de seguridad sobre Kp, o sobre c en arcilla", st.number_input, {
         "min_value": 1.0, "max_value": 2.5, "step": 0.1,
         "help": "Kp de diseño = Kp / FS. Das sugiere 1.5 a 2; si se usa, no hace falta aumentar la "
                 "profundidad teórica."}),
     Opcion("aumento", "Aumento de la profundidad teórica [%]", st.number_input, {
         "min_value": 0.0, "max_value": 60.0, "step": 5.0,
-        "help": "Das: 20 a 30 % en voladizo y 30 a 40 % en pantallas ancladas (con FS sobre Kp = 1)."}),
+        "help": "Das: 20 a 30 % en voladizo y 30 a 40 % en pantallas ancladas (con FS = 1); en voladizo en arcilla, "
+                "40 a 60 %."}),
     Opcion("sigma_adm", "Esfuerzo admisible del acero [MPa]", st.number_input, {
         "min_value": 50.0, "max_value": 400.0, "step": 5.0,
         "help": "Para el módulo de sección requerido S = Mmax / sigma_adm."}),
@@ -41,7 +42,8 @@ f = Flujo("pantallas", CUADROS, comun={
     "FS_Kp": 1.0, "aumento": 30.0, "sigma_adm": 172.0,
     "H": 5.0, "gamma": 15.9, "gamma_sat": 19.33, "phi": 32.0, "hay_nf": True, "nf": 2.0,
     "anclada": False, "l1": 1.0, "sep": 2.5, "inc": 15.0, "diam": 0.15, "FS_t": 2.0, "inyectado": True,
-    "h_agua": 0.0, "FS_general": 1.5, "FS_sif": 1.5,
+    "h_agua": 0.0, "arcilla": False, "c": 50.0, "S": 1667.0, "I": 25590.0, "E": 207.0, "densidad": "suelta",
+    "FS_general": 1.5, "FS_sif": 1.5,
 })
 
 with f.cuadro:
@@ -51,7 +53,7 @@ with f.cuadro:
 
     elif f.activo == "configuracion":
         encabezado("Configuración", "pantallas")
-        f.cuadro_configuracion(CONFIGURACION, "Método del diagrama de presión neta de Das (cap. 9), arena con "
+        f.cuadro_configuracion(CONFIGURACION, "Método del diagrama de presión neta de Das, arena con "
                                               "Rankine; anclada: soporte libre.")
 
     elif f.activo == "geometria":
@@ -67,14 +69,21 @@ with f.cuadro:
         f.widget(c2.number_input, "gamma_sat", "gamma_sat [kN/m3]", min_value=10.0, max_value=25.0, step=0.1,
                  help="Peso unitario saturado, bajo el nivel freático.")
         f.widget(c3.number_input, "phi", "phi' [°]", min_value=20.0, max_value=45.0, step=0.5,
-                 help="Arena (c' = 0), la misma arriba y abajo del fondo de la excavación.")
+                 help="De la arena (c' = 0).")
+        if f.widget(st.checkbox, "arcilla", "Arcilla bajo el fondo de la excavación",
+                    help="Sin marcar: la misma arena arriba y abajo del fondo."):
+            f.widget(st.number_input, "c", "Cohesión no drenada c [kPa]", min_value=5.0, max_value=400.0, step=5.0,
+                     help="Arcilla saturada con phi = 0. La pantalla solo tiene equilibrio si 4c es mayor que la carga a "
+                          "nivel del fondo.")
 
     elif f.activo == "agua":
         encabezado("Agua", "pantallas")
-        if f.widget(st.checkbox, "hay_nf", "Hay nivel freático",
-                    help="Al mismo nivel a los dos lados de la pantalla: su presión se cancela."):
+        if f.widget(st.checkbox, "hay_nf", "Hay nivel freático"):
             f.widget(st.number_input, "nf", "Profundidad del nivel freático L1 [m]", min_value=0.0,
                      max_value=20.0, step=0.5, help="Desde la corona; debe estar sobre el fondo de la excavación.")
+            f.widget(st.number_input, "h_agua", "Diferencia de nivel del agua [m]", min_value=0.0, max_value=20.0,
+                     step=0.5, help="Cuánto más baja está el agua del lado de la excavación, si se bombea. Cero: al mismo "
+                                    "nivel a los dos lados, y su presión se cancela.")
 
     elif f.activo == "ancla":
         encabezado("Ancla", "pantallas")
@@ -103,11 +112,11 @@ try:
                          "freático o súbalo.")
     t = Tablestaca(L1, d.H - L1, d.gamma, d.phi, d.gamma_sat if d.hay_nf else None,
                    ancla=d.l1 if d.anclada else None, FS_Kp=d.FS_Kp, aumento=d.aumento / 100,
-                   nivel_freatico=d.hay_nf, sigma_adm=d.sigma_adm * 1000)
+                   nivel_freatico=d.hay_nf, sigma_adm=d.sigma_adm * 1000,
+                   c=d.c if d.arcilla else None, h_agua=d.h_agua if d.hay_nf else 0.0)
     r = analizar_tablestaca(t)
 except ValueError as e:
     error = str(e)
-
 
 
 @st.cache_data(show_spinner="Buscando el círculo crítico...")
@@ -122,7 +131,13 @@ def verificaciones() -> list[dict]:
     c = g["circulo"]
     filas = [{"Verificación": "Estabilidad general (Tabla H.6.9-1)", "FS": g["FS"], "Mínimo": d.FS_general,
               "Detalle": f"círculo con centro ({c.xc:.1f}, {c.yc:.1f}) m desde el fondo y R = {c.R:.1f} m"}]
-    if d.hay_nf and d.h_agua > 0:
+    rowe = reduccion_rowe(r, d.I * 1e-8, d.E * 1000, d.densidad) if d.anclada else {"factor": 1.0, "M": r.M_max}
+    detalle = f"M = {rowe['M']:.1f} kN·m/m"
+    if d.anclada:
+        detalle += f", {rowe['factor']:.2f} del teórico por la flexibilidad (Rowe, log ρ = {rowe['log_rho']:.2f})"
+    filas.append({"Verificación": "Flexión de la tablestaca", "FS": d.S * 1e-6 * t.sigma_adm / rowe["M"], "Mínimo": 1.0,
+                  "Detalle": detalle + "; el esfuerzo admisible ya tiene su margen"})
+    if t.h_agua > 0 and not d.arcilla:
         s = sifonamiento(d.h_agua, r.D, d.gamma_sat)
         filas.append({"Verificación": "Sifonamiento del fondo", "FS": s["FS"], "Mínimo": d.FS_sif,
                       "Detalle": f"gradiente de salida {s['i']:.2f}, crítico {s['i_critico']:.2f}"})
@@ -141,9 +156,12 @@ with f.dibujo:
         fig, (a0, a1) = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True, gridspec_kw={"width_ratios": [1, 2]})
         a0.fill_between([0, 1], -fondo, 0, color="#d8c08c", alpha=0.6)
         a0.fill_between([-1, 0], -fondo, -d.H, color="#d8c08c", alpha=0.6)
+        if d.arcilla:
+            a0.fill_between([-1, 1], -fondo, -d.H, color="#8c9aa8")
         a0.plot([0, 0], [0, -fondo], color="0.2", lw=3)
         if d.hay_nf:
-            a0.axhline(-L1, color="tab:blue", ls=":", lw=1)
+            a0.plot([0, 1], [-L1, -L1], color="tab:blue", ls=":", lw=1)
+            a0.plot([-1, 0], [-L1 - d.h_agua] * 2, color="tab:blue", ls=":", lw=1)
         if d.anclada:
             a0.annotate("", xy=(0, -d.l1), xytext=(0.9, -d.l1),
                         arrowprops={"arrowstyle": "<-", "color": "tab:red"})
@@ -182,22 +200,26 @@ if f.activo in ("analisis", "verificaciones", "memoria"):
             st.write(f"Ka = {r.Ka:.4f}, Kp de diseño = {r.Kp:.4f}; L3 = {r.L3:.3f} m, L4 = {r.L4:.3f} m; "
                      f"P = {r.P:.2f} kN/m. Módulo de sección requerido: **{r.S_requerido * 1e6:.0f} cm³/m**.")
             st.caption("La NSR-10 no fija un procedimiento para tablestacas; este es el de Das. La "
-                       "estabilidad general, el sifonamiento y el tirante están en el cuadro Verificaciones.")
+                       "estabilidad general, la sección, el sifonamiento y el tirante están en el cuadro Verificaciones.")
         elif f.activo == "verificaciones":
             encabezado("Verificaciones", "pantallas")
-            c1, c2, c3 = st.columns(3)
+            c1, c2 = st.columns(2)
             f.widget(c1.number_input, "FS_general", "FS mínimo, estabilidad general", min_value=1.0, max_value=3.0,
                      step=0.05, help="NSR-10 Tabla H.6.9-1: 1.50 permanente y 1.30 temporal (menos de 6 meses).")
-            f.widget(c2.number_input, "h_agua", "Diferencia de nivel del agua [m]", min_value=0.0, max_value=20.0,
-                     step=0.5, help="Si la excavación se bombea: nivel del agua afuera menos adentro. Cero: sin flujo.")
-            f.widget(c3.number_input, "FS_sif", "FS mínimo, sifonamiento", min_value=1.0, max_value=4.0, step=0.1,
-                     help="Das recomienda 1.5.")
+            f.widget(c2.number_input, "FS_sif", "FS mínimo, sifonamiento", min_value=1.0, max_value=4.0, step=0.1,
+                     help="Das recomienda 1.5. Se revisa en arena si hay diferencia de nivel del agua.")
+            c1, c2, c3, c4 = st.columns(4)
+            f.widget(c1.number_input, "S", "Módulo de sección S [cm³/m]", min_value=50.0, max_value=20000.0, step=50.0,
+                     help="De la tablestaca escogida. Por defecto, una PZ-27.")
+            if d.anclada:
+                f.widget(c2.number_input, "I", "Inercia I [cm⁴/m]", min_value=100.0, max_value=1000000.0, step=500.0,
+                         help="Con la longitud y E da la flexibilidad, y con ella la reducción de momentos de Rowe.")
+                f.widget(c3.number_input, "E", "Módulo E [GPa]", min_value=5.0, max_value=250.0, step=1.0)
+                if not d.arcilla:
+                    f.widget(c4.selectbox, "densidad", "Arena bajo el fondo", ["suelta", "densa"],
+                             help="Curva de Rowe: suelta, o densa y grava.")
             d = f.datos()
             mostrar_tabla(verificaciones())
-            if d.h_agua > 0:
-                st.warning("El diagrama de presión neta supone el agua al mismo nivel a los dos lados: no incluye el "
-                           "empuje de esta diferencia. La profundidad y el momento del cuadro Análisis no son válidos "
-                           "para la excavación bombeada.")
             if d.anclada:
                 try:
                     tr = tirante()

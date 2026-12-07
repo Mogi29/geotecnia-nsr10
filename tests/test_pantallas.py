@@ -101,3 +101,79 @@ def test_tirante_a_mano():
     assert t["As"] == pytest.approx(T * 1000 / (0.6 * 1860))
     with pytest.raises(ValueError, match="no tiene ancla"):
         disenar_tirante(analizar_tablestaca(Tablestaca(5, 0, 18, 32, nivel_freatico=False)), 2)
+
+
+def test_das_14_4_y_14_6_voladizo_en_arcilla():
+    # Das, 8.ª edición, ejemplo 14.4: D = 2.13 m, L4 = 1.17 m, Mmax = 103.59 kN·m/m, S = 0.6e-3 m3/m
+    r = analizar_tablestaca(Tablestaca(2, 3, 15.9, 32, 19.33, c=47, aumento=0.5, sigma_adm=172.5e3))
+    assert r.P == pytest.approx(52.2, abs=0.1) and r.z_barra == pytest.approx(1.78, abs=0.005)
+    assert r.D == pytest.approx(1.5 * 2.13, abs=0.01)
+    (z5, n), (punta, m) = r.diagrama[-2:]
+    assert punta - z5 == pytest.approx(1.17, abs=0.005)
+    assert n == pytest.approx(-127.64, abs=0.01) and m == pytest.approx(248.36, abs=0.01)
+    assert r.M_max == pytest.approx(103.59, rel=0.002) and r.S_requerido == pytest.approx(0.6e-3, rel=0.005)
+    # ejemplo 14.6, sin agua: 284 D² - 192 D - 797.5 = 0 (el libro escribe D ≈ 2.1) y Mmax = 208.23
+    r = analizar_tablestaca(Tablestaca(6, 0, 16, 30, nivel_freatico=False, c=95))
+    assert r.D_teorica == pytest.approx((192 + math.sqrt(192 ** 2 + 4 * 284 * 797.5)) / 568, rel=1e-4)
+    assert r.M_max == pytest.approx(208.23, rel=0.001)
+    with pytest.raises(ValueError, match="muy blanda"):
+        Tablestaca(6, 0, 16, 30, nivel_freatico=False, c=24)
+
+
+def test_das_14_11_anclada_en_arcilla():
+    # D² + 15 D - 25.43 = 0: la raíz es 1.54 m. El libro escribe 1.6, y con ese valor F = 70.38 kN/m
+    r = analizar_tablestaca(Tablestaca(3, 6, 17, 35, 20, c=41, ancla=1.5))
+    assert r.P == pytest.approx(153.36, abs=0.05) and r.z_barra == pytest.approx(3.2, abs=0.02)
+    assert r.D_teorica == pytest.approx(1.54, abs=0.01)
+    assert r.F_ancla == pytest.approx(153.36 - 51.86 * r.D_teorica, abs=0.05)
+    # el Mmax del ejemplo 14.12 (225.66) tiene un error de cuentas; a mano, con el cortante nulo a x bajo el agua
+    F, x = r.F_ancla, r.z_M_max - 3
+    assert 20.73 - F + 13.82 * x + 1.381 * x ** 2 == pytest.approx(0, abs=0.1)
+    assert r.M_max == pytest.approx(F * (x + 1.5) - 20.73 * (x + 1) - 13.82 * x ** 2 / 2 - 1.381 * x ** 3 / 3, rel=1e-3)
+
+
+def test_rowe_contra_los_ejemplos_de_das():
+    from dataclasses import replace
+    from geotecnia_nsr10.pantallas import reduccion_rowe
+    from geotecnia_nsr10.pantallas.verificaciones import ROWE_ARCILLA
+    # ejemplo 14.9: H' = 14.48 m, Mmax = 344.9; PZ-22 (log rho = -2.7, Md/Mmax = 0.495) no sirve en arena
+    # suelta y PZ-27 (-3.04, 0.834) sí
+    r = replace(analizar_tablestaca(Tablestaca(3.05, 6.1, 16, 30, 19.5, ancla=1.53)), longitud=14.48, M_max=344.9)
+    pz22, pz27 = reduccion_rowe(r, 116.2e-6), reduccion_rowe(r, 255.9e-6)
+    assert pz22["log_rho"] == pytest.approx(-2.7, abs=0.005) and pz27["log_rho"] == pytest.approx(-3.04, abs=0.005)
+    assert 0.495 < pz22["factor"] and pz27["factor"] < 0.834
+    assert reduccion_rowe(r, 255.9e-6, densidad="densa")["factor"] < pz27["factor"]
+    assert reduccion_rowe(r, 1.0)["factor"] == 1.0  # muy rígida: sin reducción
+    # ejemplo 14.12: H' = 11.8 m (Sn = 0.457, alfa = 0.763); el libro lee 0.9 para las tres flexibilidades
+    r = replace(analizar_tablestaca(Tablestaca(3, 6, 17, 35, 20, c=41, ancla=1.5)), longitud=11.8)
+    for log_rho in ROWE_ARCILLA:
+        I = 10.91e-7 * 11.8 ** 4 / 207000 / 10 ** (log_rho + 1e-9)
+        assert reduccion_rowe(r, I)["factor"] == pytest.approx(0.9, abs=0.025)
+    with pytest.raises(ValueError, match="ancladas"):
+        reduccion_rowe(analizar_tablestaca(Tablestaca(2, 3, 15.9, 32, 19.33)), 1e-4)
+
+
+def test_diferencia_de_agua():
+    from geotecnia_nsr10.pantallas import estabilidad_general
+    ka, kp, gw, g = 1 / 3, 3.0, 9.81, 20 - 9.81
+    r = analizar_tablestaca(Tablestaca(1, 4, 18, 30, 20, ancla=0.5, h_agua=4))
+    D = r.D_teorica
+    i = 4 / (4 + 2 * D)
+    # a mano en la punta: el agua tiene la misma presión a los dos lados
+    assert gw * (1 - i) * (4 + D) == pytest.approx(gw * (1 + i) * D)
+    assert r.diagrama[-1][1] == pytest.approx(ka * (18 + (g + i * gw) * (4 + D)) - kp * (g - i * gw) * D)
+    # a nivel del fondo: activa con el peso aumentado por el flujo, más el agua
+    assert r.sigma2 == pytest.approx(ka * (18 + (g + i * gw) * 4) + gw * (1 - i) * 4)
+    base = analizar_tablestaca(Tablestaca(1, 4, 18, 30, 20, ancla=0.5))
+    assert r.D > base.D and r.M_max > base.M_max and r.F_ancla > base.F_ancla
+    # arcilla: el agua se suma completa hasta el fondo y a la carga a ese nivel
+    a = analizar_tablestaca(Tablestaca(1, 4, 18, 30, 20, ancla=0.5, h_agua=4, c=50))
+    assert a.sigma2 == pytest.approx(ka * (18 + g * 4) + gw * 4)
+    assert a.diagrama[-1][1] == pytest.approx(18 + g * 4 + gw * 4 - 200)
+    # la estabilidad general baja con la diferencia de agua, para la misma profundidad
+    r.datos.h_agua = 0.0
+    sin = estabilidad_general(r)["FS"]
+    r.datos.h_agua = 4.0
+    assert estabilidad_general(r)["FS"] < sin
+    with pytest.raises(ValueError, match="diferencia de nivel"):
+        Tablestaca(1, 4, 18, 30, 20, h_agua=5)
