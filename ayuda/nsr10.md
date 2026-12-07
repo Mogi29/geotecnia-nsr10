@@ -26,6 +26,7 @@ texto del reglamento.
 
 | Numeral | Contenido |
 |---|---|
+| A.3.6.4.2 | Vigas de amarre de la cimentación: 0.25 Aa veces la mayor carga vertical, en tracción y en compresión |
 | A.3.7.2 | Fuerzas sísmicas en la cimentación: B.2.4 con E reducida para el concreto, y B.2.3 para los esfuerzos sobre el suelo |
 | B.2.3.1 | Combinaciones de esfuerzos de trabajo con sismo: B.2.3-6 (D + 0.7E), B.2.3-8 (D + 0.75(0.7E) + 0.75L) y B.2.3-10 (0.6D + 0.7E) |
 | B.2.4.2 | Combinaciones de carga mayoradas: B.2.4-2 (1.2D + 1.6L + 1.6H ...), B.2.4-5 (1.2D + 1.0E + 1.0L) y B.2.4-7 (0.9D + 1.0E + 1.6H) |
@@ -56,6 +57,8 @@ texto del reglamento.
 | C-A.2 a C-A.5 | Revisión del dado con puntal-tensor |
 | C.15.5.3 y C.15.5.4 | Dados con pilotes cerca de la columna: puntal-tensor (Apéndice C-A) o C.11.11 con C.15.5.4; parte de la reacción de un pilote que produce cortante, según su distancia a la sección ($d_p/2$) |
 | C.15.7 | Altura mínima sobre el refuerzo inferior: 300 mm en zapatas sobre pilotes |
+| C.15.13 y C.21.12.3 | Vigas de amarre: dimensiones mínimas, anclaje y estribos |
+| C.10.8.4 y C.10.9.1 | Acero mínimo de elementos a compresión con la sección sobrada |
 | C.15.11.2 | El refuerzo longitudinal del pilote se ancla en el dado |
 | C.15.11.3 (Ec. C.15-2 a C.15-6) | Esfuerzos axiales máximos en pilotes: 0.25, 0.35, 0.33 y 0.35 $f'_c A_g$; tracción por sismo con $0.9 f_y A_{st}$ |
 | C.15.11.4 | Flexocompresión del pilote con el momento del método de resortes |

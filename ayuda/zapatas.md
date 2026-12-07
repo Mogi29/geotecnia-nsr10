@@ -117,6 +117,21 @@ zapata dada en el cuadro Cimentación y hace los mismos chequeos sin cambiarla: 
 cortante, punzonamiento, acero dado contra el necesario, separación, anclaje y base de la
 columna.
 
+#### Viga de amarre (A.3.6.4.2 y C.15.13)
+
+Las zapatas se unen con vigas que resisten, en tracción y en compresión,
+$F = 0.25A_aP$, con P la mayor carga vertical de las dos zapatas, más la fuerza que les
+transmita la superestructura.
+
+- **Dimensiones:** la mayor, al menos luz/20 (DES), luz/30 (DMO) o luz/40 (DMI) (C.15.13.3.1). En
+  DES, la menor es al menos luz/20, sin pasar de 450 mm (C.21.12.3.2).
+- **Refuerzo longitudinal:** $A_s = F/(\phi f_y)$ con $\phi = 0.90$. C.15.13 no da una cuantía mínima;
+  aquí se usa la de los elementos a compresión, $0.01A_g$ (C.10.9.1), sobre la mitad del área
+  (C.10.8.4). Es continuo y se ancla con gancho en la columna exterior (C.15.13.2).
+- **Estribos** cerrados en toda la longitud, cada la mitad de la menor dimensión o 300 mm (C.15.13.4).
+
+No incluye la flexión por asentamientos diferenciales ni la que transmitan las columnas.
+
 #### Varias zapatas
 
 El cuadro Varias zapatas diseña una lista de columnas con el mismo suelo, profundidad,

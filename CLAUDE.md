@@ -71,6 +71,7 @@ geotecnia_nsr10/
     dimensionamiento.py  B x L con cargas de servicio, q_ef = q_adm - gamma_prom*Df, presiones trapezoidales
     medianeras.py        disenar_medianera (borde y esquina, viga de contrapeso), punzonamiento_excentrico
     combinada.py         disenar_combinada (dos columnas): fuerzas_seccion, diagramas, franjas transversales
+    amarre.py            disenar_viga_amarre (A.3.6.4.2, C.15.13): fuerza axial, dimensiones, refuerzo, estribos
     diseno.py            orquestador: Cargas, Columna, Materiales, Opciones -> ResultadoZapata
   pilotes/
     geometria.py         Pilote: sección circular o cuadrada, tipo de instalación, Ap, p, I y Ep
@@ -303,6 +304,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 68. Plan acordado: plano DXF, sismo en zapatas y vigas de amarre
 69. Zapatas casi cuadradas: acero corto uniforme
 70. Zapata aislada con sismo
+71. Vigas de amarre
 
 ## Plan acordado (06/12/2026)
 

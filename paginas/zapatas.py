@@ -13,7 +13,8 @@ from geotecnia_nsr10.estructural.barras import BARRAS
 from geotecnia_nsr10.estructural.columna import texto_transferencia
 from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, ParametrosSuelo, disenar_zapata
-from geotecnia_nsr10.superficiales import revisar_zapata
+from geotecnia_nsr10.superficiales import disenar_viga_amarre, revisar_zapata, texto_amarre
+from geotecnia_nsr10.superficiales.amarre import DIVISOR_LUZ
 from unidades_app import boton_excel, convertir_tabla, metrica
 from utilidades_app import (COLORES_ESTRATOS, COLUMNAS, config_estratos, dibujar_estratos, estratos_desde_tabla,
                             mostrar_tabla)
@@ -52,6 +53,7 @@ CUADROS = [
     Cuadro("dimensionamiento", "Dimensionamiento", ":material/square_foot:", 4),
     Cuadro("despiece", "Despiece y cantidades", ":material/table_chart:", 4),
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
+    Cuadro("amarre", "Viga de amarre", ":material/link:", 6),
     Cuadro("varias", "Varias zapatas", ":material/grid_view:", 6),
 ]
 CONFIGURACION = [
@@ -94,6 +96,7 @@ f = Flujo("zapatas", CUADROS, comun={
     "Df": 1.5, "rel": 1.0, "c1": 0.40, "c2": 0.40, "fc": 21.0, "fy": 420.0,
     "PD": 600.0, "PL": 300.0, "MxD": 0.0, "MxL": 0.0, "MyD": 0.0, "MyL": 0.0, "varias": VARIAS,
     "PE": 0.0, "MxE": 0.0, "MyE": 0.0, "FS_sismo": 1.5, "contacto_sismo_pct": 50.0, "q_adm_sismo": None,
+    "am_P": None, "am_Aa": 0.15, "am_luz": 5.0, "am_b": 0.30, "am_h": 0.30, "am_disipacion": "DMO", "am_F": 0.0,
 })
 
 # ---------------------------------------------------------------------------
@@ -201,6 +204,24 @@ with f.cuadro:
         f.widget(c1.number_input, "PE", "PE [kN]", step=10.0, help="Carga axial de sismo en la columna.")
         f.widget(c2.number_input, "MxE", "MxE [kN·m]", step=10.0, help="Momento de sismo que produce excentricidad en x.")
         f.widget(c3.number_input, "MyE", "MyE [kN·m]", step=10.0, help="Momento de sismo que produce excentricidad en y.")
+
+    elif f.activo == "amarre":
+        encabezado("Viga de amarre", "zapatas")
+        st.caption("Une dos zapatas y resiste, en tracción y en compresión, 0.25 Aa veces la mayor de sus cargas "
+                   "(A.3.6.4.2). Usa el f'c y el fy del cuadro Material.")
+        c1, c2, c3 = st.columns(3)
+        f.widget(c1.number_input, "am_P", "Mayor carga vertical P [kN]", min_value=1.0, step=10.0,
+                 placeholder=f"PD + PL = {f.valor('PD') + f.valor('PL'):g} kN",
+                 help="Carga vertical total de la zapata más cargada de las dos que une. Vacío: PD + PL de esta zapata.")
+        f.widget(c2.number_input, "am_Aa", "Aa", min_value=0.05, max_value=0.50, step=0.05,
+                 help="Aceleración horizontal pico efectiva del sitio (NSR-10 A.2.2).")
+        f.widget(c3.selectbox, "am_disipacion", "Capacidad de disipación", list(DIVISOR_LUZ),
+                 help="De la estructura. Fija la dimensión mínima: luz/40 (DMI), luz/30 (DMO) o luz/20 (DES).")
+        f.widget(c1.number_input, "am_luz", "Luz entre ejes [m]", min_value=1.0, step=0.5)
+        f.widget(c2.number_input, "am_b", "Ancho b [m]", min_value=0.20, step=0.05)
+        f.widget(c3.number_input, "am_h", "Altura h [m]", min_value=0.20, step=0.05)
+        f.widget(c1.number_input, "am_F", "Fuerza adicional [kN]", min_value=0.0, step=10.0,
+                 help="Fuerza axial que la superestructura le transmite a la viga.")
 
     elif f.activo == "varias":
         encabezado("Varias zapatas", "zapatas")
@@ -318,6 +339,21 @@ def tabla_despiece(r) -> pd.DataFrame:
     return pd.DataFrame([{"Marca": x["marca"], "Cantidad": x["cantidad"], "Barra": x["barra"], "Longitud [m]": x["longitud"],
                           "Forma": x["forma"], "Peso [kg]": x["peso"]} for x in r.despiece])
 
+
+if f.activo == "amarre":
+    with f.cuadro:
+        try:
+            viga = disenar_viga_amarre(d.am_P or d.PD + d.PL, d.am_Aa, d.am_luz, d.am_b, d.am_h, d.am_disipacion,
+                                       Materiales(fc=d.fc, fy=d.fy), d.am_F)
+        except ValueError as e:
+            st.error(str(e))
+        else:
+            k1, k2, k3, k4 = st.columns(4)
+            metrica(k1, "Fuerza axial [kN]", f"{viga['F']:.1f}")
+            k2.metric("Refuerzo", f"{viga['n']} {viga['barra']}")
+            k3.metric("Estribos", f"#3 c/{viga['s_estribos'] * 100:.0f} cm")
+            k4.metric("Estado", "Cumple" if viga["cumple"] else "No cumple")
+            f.memoria(texto_amarre(viga), "Memoria de cálculo de la viga de amarre")
 
 if f.activo == "varias":
     resumen, despieces = [], []
