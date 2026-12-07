@@ -78,7 +78,8 @@ talud queda a ese nivel. Su presión es normal al terreno: el peso del agua se s
 dovelas y la parte horizontal empuja hacia adentro del talud, así que ayuda a la
 estabilidad. Lo crítico suele ser el **desembalse rápido**, cuando baja el embalse y el
 talud sigue lleno de agua: va en otra etapa, con una línea piezométrica que siga la cara
-del talud hasta el nivel que tenía el embalse.
+del talud hasta el nivel que tenía el embalse. Con presiones de poros altas Fellenius da un
+FS demasiado bajo: use Bishop o Spencer.
 
 #### Probabilidad de falla
 

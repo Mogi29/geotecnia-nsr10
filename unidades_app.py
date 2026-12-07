@@ -84,10 +84,10 @@ def convertir_tabla(df: pd.DataFrame, config: dict | None = None) -> tuple[pd.Da
             continue
         df[col] = pd.to_numeric(df[col]).astype(float) * factor
         df[col] = df[col].map(redondear)
-        if col in config:
-            c = copy.deepcopy(config.pop(col))
-            c["type_config"] = {**_limites(c.get("type_config") or {}, factor), "format": "%.3f"}
-            config[nueva] = c
+        c = copy.deepcopy(config.pop(col, None) or st.column_config.NumberColumn())
+        # el editor redondea lo que muestra al paso: con el paso convertido, 61.183 se vería 61.000
+        c["type_config"] = {**_limites(c["type_config"], factor), "step": 0.001, "format": "%.3f"}
+        config[nueva] = c
     return df.rename(columns={c: convertir(c)[0] for c in df.columns}), config
 
 

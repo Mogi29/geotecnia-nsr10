@@ -189,7 +189,7 @@ class ResultadoDado:
         else:
             lineas.append("Punzonamiento alrededor de la columna: la sección crítica sale del dado.")
         if pp is not None:
-            lineas.append(cortante(f"Punzonamiento de {pp['nombre']} ({pp['posicion']}, "
+            lineas.append(cortante(f"Punzonamiento, {pp['nombre']} ({pp['posicion']}, "
                                    f"b0 = {pp['b0']:.2f} m)", pp))
         lineas += [
             cortante("Cortante en una dirección, sección paralela a y", self.cortante_x),

@@ -9,6 +9,7 @@ from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.estructural.columna import texto_transferencia
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, disenar_combinada, disenar_medianera
+from geotecnia_nsr10.superficiales.medianeras import texto_punzonamiento
 from utilidades_app import mostrar_tabla
 
 encabezado("Zapatas medianeras y combinadas (NSR-10)", "medianeras", nivel="title")
@@ -154,7 +155,7 @@ def dibujar_planta():
     for i, (x, y, c) in enumerate(columnas):
         ax.add_patch(Rectangle((x - c.c1 / 2, y - c.c2 / 2), c.c1, c.c2, color="0.35", zorder=4,
                                label="Columna" if i == 0 else None))
-    for i, z in enumerate(criticas):
+    for i, z in enumerate(z for z in criticas if z["lados"]):
         ax.add_patch(Rectangle((z["x"][0], z["y"][0]), z["x"][1] - z["x"][0], z["y"][1] - z["y"][0], fill=False, ls="--",
                                color="tab:red", zorder=5, label="Sección crítica de punzonamiento" if i == 0 else None))
     xs, ys = [x for x, _, _ in columnas] + [-lx / 2, lx / 2], [y for _, y, _ in columnas] + [-ly / 2, ly / 2]
@@ -208,8 +209,11 @@ if f.activo in ("dimensionamiento", "viga", "despiece", "memoria"):
             mostrar_tabla([{"Punzonamiento": f"Columna {i}", "Lados": z["lados"], "Vu [kN]": z["Vu"], "Mx [kN·m]": z["Mx"],
                             "My [kN·m]": z["My"], "vu [kPa]": z["vu"], "phi vn [kPa]": z["phi_vn"],
                             "Relación": z["relacion"]}
-                           for i, z in enumerate(r.punzonamiento if combinada else [r.punzonamiento], 1)],
+                           for i, z in enumerate(r.punzonamiento if combinada else [r.punzonamiento], 1) if z["lados"]],
                           {"Vu [kN]": 1, "Mx [kN·m]": 1, "My [kN·m]": 1, "vu [kPa]": 0, "phi vn [kPa]": 0, "Relación": 2})
+            for i, z in enumerate(r.punzonamiento if combinada else [r.punzonamiento], 1):
+                if not z["lados"]:
+                    st.caption(f"Punzonamiento de la columna {i}: {texto_punzonamiento(z)}.")
             for t in r.transferencia if combinada else [r.transferencia]:
                 st.caption(texto_transferencia(t) + ".")
             for aviso in r.avisos:
@@ -237,13 +241,13 @@ if f.activo in ("dimensionamiento", "viga", "despiece", "memoria"):
             elif not r.vigas:
                 st.info("Zapata sin viga de contrapeso (se cambia en Configuración).")
             else:
-                mostrar_tabla([{"Viga": f"En {k}", "Excentricidad [m]": v["e"], "Descarga de la columna interior [kN]":
-                                v["descarga"], "Mu [kN·m]": v["Mu"], "Vu [kN]": v["Vu"], "As [mm²]": v["As"],
+                mostrar_tabla([{"Viga": f"En {k}", "Excentricidad [m]": v["e"], "Descarga [kN]": v["descarga"], "Mu [kN·m]": v["Mu"], "Vu [kN]": v["Vu"], "As [mm²]": v["As"],
                                 "Acero superior": f"{v['barras']['n']} {v['barras']['barra']}" if v["barras"] else "no cabe",
                                 "Estribos": f"#3 cada {v['s'] * 100:.1f} cm", "Cumple": "sí" if v["cumple"] else "no"}
                                for k, v in r.vigas.items()],
-                              {"Excentricidad [m]": 2, "Descarga de la columna interior [kN]": 1, "Mu [kN·m]": 1,
+                              {"Excentricidad [m]": 2, "Descarga [kN]": 1, "Mu [kN·m]": 1,
                                "Vu [kN]": 1, "As [mm²]": 0})
+                st.caption("Descarga: lo que la viga le quita a la columna interior, con cargas de servicio.")
 
         elif f.activo == "despiece":
             encabezado("Refuerzo y cantidades", "medianeras")
@@ -261,7 +265,8 @@ if f.activo in ("dimensionamiento", "viga", "despiece", "memoria"):
             k1.metric("Acero [kg]", f"{r.cantidades['acero_kg']:.1f}")
             k2.metric("Concreto [m³]", f"{r.cantidades['concreto_m3']:.2f}")
             k3.metric("Cuantía [kg/m³]", f"{r.cantidades['cuantia_kg_m3']:.1f}")
-            st.caption("Solo de la zapata; la viga de contrapeso no está incluida.")
+            if not combinada:
+                st.caption("Solo de la zapata; la viga de contrapeso no está incluida.")
 
         else:
             encabezado("Memoria de cálculo", "medianeras")

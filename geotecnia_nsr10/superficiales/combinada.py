@@ -23,7 +23,7 @@ from typing import Optional
 from ..estructural import barras, columna as seccion_columna, concreto, despiece
 from .dimensionamiento import plano_presiones, presiones_suelo
 from .diseno import Cargas, Columna, Materiales, Opciones
-from .medianeras import H_MAX, punzonamiento_excentrico, redondear_arriba
+from .medianeras import H_MAX, punzonamiento_excentrico, redondear_arriba, texto_punzonamiento
 
 
 @dataclass
@@ -63,9 +63,7 @@ class ResultadoCombinada:
             f"Servicio: P = {p['P']:.1f} kN, excentricidad {p['e']:.3f} m; q_max = {p['q_max']:.1f} <= q_ef = "
             f"{p['q_ef']:.1f} kPa, q_min = {p['q_min']:.1f} kPa",
             f"Cortante a lo largo: Vu = {self.cortante['Vu']:.1f} <= phiVc = {self.cortante['phiVc']:.1f} kN"]
-        lineas += [f"Punzonamiento de la columna {i}, sección de {z['lados']} lados (b0 = {z['b0']:.2f} m): "
-                   f"Vu = {z['Vu']:.1f} kN, Mx = {z['Mx']:.1f} kN·m; vu = {z['vu']:.0f} <= {z['phi_vn']:.0f} kPa"
-                   for i, z in enumerate(self.punzonamiento, 1)]
+        lineas += [f"Punzonamiento de la columna {i}: {texto_punzonamiento(z)}" for i, z in enumerate(self.punzonamiento, 1)]
         lineas += [f"Acero a lo largo, arriba: {ref(self.superior)}", f"Acero a lo largo, abajo: {ref(self.inferior)}"]
         lineas += [f"Acero a lo ancho bajo la columna {i}, en una franja de {t['franja']:.2f} m: {ref(t)}"
                    for i, t in enumerate(self.transversal, 1)]

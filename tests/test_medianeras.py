@@ -107,3 +107,9 @@ def test_combinada_con_la_columna_de_borde_mas_cargada():
 def test_datos_invalidos(cambio):
     with pytest.raises(ValueError):
         disenar_medianera(**{**dict(cargas=Cargas(300, 150), columna=K, q_adm=200), **cambio})
+
+
+def test_sin_punzonamiento_si_la_seccion_sale_por_lados_opuestos():
+    # columna de 0.4 con d = 0.8 en una base de 1.0 m de ancho: c + d = 1.2 m > 1.0 m
+    z = punzonamiento_excentrico(800, 0, 0, 0, 0, K, 0.8, 5.0, 1.0, (160.0, 0.0, 0.0), 21)
+    assert z["lados"] == 0 and z["cumple"]

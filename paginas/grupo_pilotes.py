@@ -653,7 +653,7 @@ if f.activo in RESULTADOS:
             if pc["aplica"]:
                 filas_v.append(fila_cortante(f"Punzonamiento de la columna (b0 = {pc['b0']:.2f} m)", pc))
             if pp is not None:
-                filas_v.append(fila_cortante(f"Punzonamiento de {pp['nombre']}, {pp['posicion']} "
+                filas_v.append(fila_cortante(f"Punzonamiento, {pp['nombre']}, {pp['posicion']} "
                                              f"(b0 = {pp['b0']:.2f} m)", pp))
             filas_v.append(fila_cortante("Cortante en una dirección, sección paralela a y", dado.cortante_x))
             filas_v.append(fila_cortante("Cortante en una dirección, sección paralela a x", dado.cortante_y))

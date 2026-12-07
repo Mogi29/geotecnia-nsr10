@@ -79,7 +79,8 @@ def punzonamiento_excentrico(Pu: float, Mux: float, Muy: float, x0: float, y0: f
     """Punzonamiento de una columna con centro en (x0, y0).
 
     ejes_viga: direcciones ("x", "y") en las que una viga toma el momento, que
-    entonces no pasa por la sección crítica."""
+    entonces no pasa por la sección crítica.
+    Devuelve lados = 0 si toda sección a d/2 sale de la base por lados opuestos."""
     X = (x0 - columna.c1 / 2 - d / 2, x0 + columna.c1 / 2 + d / 2)
     Y = (y0 - columna.c2 / 2 - d / 2, y0 + columna.c2 / 2 + d / 2)
     beta = max(columna.c1, columna.c2) / min(columna.c1, columna.c2)
@@ -109,6 +110,13 @@ def punzonamiento_excentrico(Pu: float, Mux: float, Muy: float, x0: float, y0: f
             menor = {"Vu": Vu, "b0": p["b0"], "lados": len(lados), "Mx": Mx, "My": My, "vu": vu, "phi_vn": phi_vn,
                      "relacion": vu / phi_vn, "cumple": vu <= phi_vn, "x": tuple(x), "y": tuple(y)}
     return menor
+
+
+def texto_punzonamiento(z: dict) -> str:
+    if not z["lados"]:
+        return "no aplica, la sección crítica sale de la zapata por dos lados opuestos: rige el cortante en una dirección"
+    return (f"sección de {z['lados']} lados (b0 = {z['b0']:.2f} m): Vu = {z['Vu']:.1f} kN, Mx = {z['Mx']:.1f} kN·m, "
+            f"My = {z['My']:.1f} kN·m; vu = {z['vu']:.0f} <= {z['phi_vn']:.0f} kPa")
 
 
 def viga_contrapeso(Mu: float, Vu: float, b: float, h: float, mat: Materiales, recubrimiento: float = 0.05) -> dict:
@@ -169,14 +177,13 @@ class ResultadoMedianera:
                                          *(f["anclaje"] for f in self.despiece)))
 
     def resumen(self) -> str:
-        p, z = self.planta, self.punzonamiento
+        p = self.planta
         lineas = [
             f"ZAPATA {POSICIONES[self.posicion].upper()} - NSR-10",
             f"Dimensiones: B = {self.B:.2f} m, L = {self.L:.2f} m, h = {self.h:.2f} m (d = {self.d:.3f} m)",
             f"Servicio: P = {p['P']:.1f} kN, reacción R = {p['R']:.1f} kN; q_max = {p['q_max']:.1f} <= q_ef = "
             f"{p['q_ef']:.1f} kPa; contacto {100 * p['contacto']:.0f} %",
-            f"Punzonamiento, sección de {z['lados']} lados (b0 = {z['b0']:.2f} m): Vu = {z['Vu']:.1f} kN, "
-            f"Mx = {z['Mx']:.1f} kN·m, My = {z['My']:.1f} kN·m; vu = {z['vu']:.0f} <= {z['phi_vn']:.0f} kPa"]
+            f"Punzonamiento: {texto_punzonamiento(self.punzonamiento)}"]
         for e, v, f, r in (("x", self.cortante_x, self.flexion_x, self.refuerzo_x),
                            ("y", self.cortante_y, self.flexion_y, self.refuerzo_y)):
             lineas.append(f"Dirección {e}: Vu = {v['Vu']:.1f} <= phiVc = {v['phiVc']:.1f} kN; Mu = {f['Mu']:.1f} kN·m, "

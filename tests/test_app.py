@@ -86,6 +86,15 @@ def test_paginas_en_tonf(pagina):
                 assert not list(at.exception) + list(at.error), clave
 
 
+def test_tabla_en_tonf_no_redondea(monkeypatch):
+    import unidades_app as u
+    monkeypatch.setitem(u.st.session_state, "unidades", u.SISTEMAS[1])
+    df = pd.DataFrame({"P [kN]": [600.0, None], "c [m]": [0.4, 0.4]})
+    t, config = u.convertir_tabla(df, {"P [kN]": u.st.column_config.NumberColumn(min_value=0.0, step=10.0)})
+    assert t["P [tonf]"][0] == pytest.approx(61.183, abs=1e-3) and config["P [tonf]"]["type_config"]["step"] == 0.001
+    pd.testing.assert_frame_equal(u.tabla_en_si(t, list(df.columns)), df)
+
+
 def test_excel():
     openpyxl = pytest.importorskip("openpyxl")
     import io

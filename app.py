@@ -41,6 +41,6 @@ MODULOS = {
     ],
 }
 
-pagina = st.navigation(MODULOS)
+pagina = st.navigation(MODULOS, expanded=True)  # sin expanded, el selector de unidades esconde los últimos módulos
 selector_unidades()
 pagina.run()
