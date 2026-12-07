@@ -245,11 +245,13 @@ if f.activo in ("dimensionamiento", "viga", "despiece", "memoria"):
                               else [("Cortante en x", r.cortante_x), ("Cortante en y", r.cortante_y)])
             mostrar_tabla([{"Chequeo": n, "Vu [kN]": c["Vu"], "phiVc [kN]": c["phiVc"], "Relación": c["relacion"]}
                            for n, c in unidireccional], {"Vu [kN]": 1, "phiVc [kN]": 1, "Relación": 2})
-            mostrar_tabla([{"Punzonamiento": f"Columna {i}", "Lados": z["lados"], "Vu [kN]": z["Vu"], "Mx [kN·m]": z["Mx"],
-                            "My [kN·m]": z["My"], "vu [kPa]": z["vu"], "phi vn [kPa]": z["phi_vn"],
-                            "Relación": z["relacion"]}
-                           for i, z in enumerate(r.punzonamiento if combinada else [r.punzonamiento], 1) if z["lados"]],
-                          {"Vu [kN]": 1, "Mx [kN·m]": 1, "My [kN·m]": 1, "vu [kPa]": 0, "phi vn [kPa]": 0, "Relación": 2})
+            filas = [{"Punzonamiento": f"Columna {i}", "Lados": z["lados"], "Vu [kN]": z["Vu"], "Mx [kN·m]": z["Mx"],
+                      "My [kN·m]": z["My"], "vu [kPa]": z["vu"], "phi vn [kPa]": z["phi_vn"],
+                      "Relación": z["relacion"]}
+                     for i, z in enumerate(r.punzonamiento if combinada else [r.punzonamiento], 1) if z["lados"]]
+            if filas:
+                mostrar_tabla(filas, {"Vu [kN]": 1, "Mx [kN·m]": 1, "My [kN·m]": 1, "vu [kPa]": 0, "phi vn [kPa]": 0,
+                                      "Relación": 2})
             for i, z in enumerate(r.punzonamiento if combinada else [r.punzonamiento], 1):
                 if not z["lados"]:
                     st.caption(f"Punzonamiento de la columna {i}: {texto_punzonamiento(z)}.")
