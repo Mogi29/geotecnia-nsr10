@@ -7,7 +7,7 @@ Librería en Python para el **diseño geotécnico** según la **NSR-10**, con in
 Módulos completos:
 
 - **Zapatas aisladas** de concreto reforzado (Títulos H y C): capacidad portante, dimensionamiento en planta, cortante, flexión, refuerzo, despiece y asentamientos.
-- **Zapatas medianeras, esquineras y combinadas**: viga de contrapeso, punzonamiento de borde con transferencia de momento, diagramas y refuerzo.
+- **Zapatas medianeras, esquineras y combinadas**: viga de contrapeso, combinada rectangular o trapezoidal, capacidad portante y asentamientos con el perfil de suelo, punzonamiento de borde con transferencia de momento, diagramas y refuerzo.
 - **Muros de contención** en voladizo y de gravedad: empujes, volcamiento, deslizamiento, capacidad portante, condición sísmica y diseño estructural del muro en voladizo.
 - **Pilotes**: capacidad axial de un pilote individual por punta y fricción con los factores de seguridad de la NSR-10 (H.4.7), fricción negativa, tracción, asentamiento elástico y carga lateral con resortes lineales o curvas p-y.
 - **Grupos de pilotes**: capacidad del grupo (NSR-10 H.4.4.1: suma de los pilotes, bloque y eficiencia), reparto de la carga con el dado rígido, asentamiento del grupo y diseño estructural del dado y de los pilotes (C.15).
@@ -66,7 +66,7 @@ La interfaz web reúne los módulos en un menú lateral y trae una ayuda en tres
 | Refuerzo mínimo y separación | 0.0020·b·h (fy ≤ 350), 0.0018·b·h (fy = 420), s ≤ min(3h, 45 cm) | NSR-10 C.7.12, C.10.5.4 |
 | Zapatas rectangulares | Fracción 2/(β+1) en la banda central | NSR-10 C.15.4.4.2 |
 | Zapatas medianeras y esquineras | Viga de contrapeso por equilibrio (o contacto parcial sin viga); sección crítica de menor perímetro con 4, 3 o 2 lados y momento transferido por equilibrio | NSR-10 C.11.11.1.2, C.11.11.7, C.10.5.1 y C.11.4 |
-| Zapata combinada de dos columnas | Longitud con el centro en la resultante; diagramas de cortante y momento con la presión mayorada; franja transversal bajo cada columna | NSR-10 C.15.10 |
+| Zapata combinada de dos columnas | Rectangular o trapezoidal, con el centroide en la resultante; diagramas de cortante y momento con la presión mayorada; franja transversal bajo cada columna | NSR-10 C.15.10 |
 | Peralte mínimo | d ≥ 15 cm | NSR-10 C.15.7 |
 | Anclaje del refuerzo | Barra recta si ld cabe desde la cara de la columna; si no, gancho a 90° (ldh, extensión 12db) | NSR-10 C.12.2.2, C.12.5.2, C.7.1.2, C.15.6 |
 | Despiece y cantidades | Cartilla de hierros (marca, cantidad, longitud, forma, peso), kg de acero, m³ de concreto y cuantía | Masa nominal NTC 2289 |
@@ -472,6 +472,7 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Zapata medianera con viga de contrapeso, PD = 300, PL = 150 kN, s = 5 m, q_adm = 200 kPa | Descarga P e/(s − e), Mu = Pu e y voladizos con la reacción R | Cálculo manual (equilibrio) |
 | Zapata combinada, 600 y 900 kN a 4.5 m | L = 5.80 m; Mu entre columnas 768 kN·m y en el voladizo 139.7 kN·m | Cálculo manual |
 | Zapata combinada de 837 y 1366 kN (mayoradas) a 4.6 m | L = 6.196 m; V y M en seis secciones con diferencia < 0.02 | Bowles, ejemplo 9-1 |
+| Zapata trapezoidal de 4.273 a 2.065 m, L = 5.94 m | Presión uniforme de 289.5 kPa; V y M en siete secciones, Mmax = 3429 kN·m | Bowles, ejemplo 9-2 |
 | Viga de contrapeso, P = 890 kN, s = 6.2 m, e = 1.2 m | R = 1103.6 kN, zapata de 2.80 × 2.15 m | Bowles, ejemplo 9-3 |
 | Dado rígido de 3 × 2 pilotes, s = 1.5 m, P = 1800 kN, Mx = 270 y My = 135 kN·m | Carga máxima 375 kN y mínima 225 kN | Cálculo manual |
 | Dado de 2 × 2 pilotes de 0.5 m, s = 1.5 m, PD = 1200, PL = 600 kN, f'c = 28 MPa | B = L = 2.50 m, h = 0.65 m (con 0.60 m falla el punzonamiento), Mu = 600 kN·m por dirección | Cálculo manual |
@@ -529,7 +530,7 @@ geotecnia_nsr10/
     dimensionamiento.py  dimensiones en planta y presiones de contacto
     diseno.py            flujo completo de la zapata y memoria de cálculo
     medianeras.py        zapatas medianeras y esquineras, viga de contrapeso, punzonamiento de borde
-    combinada.py         zapata combinada de dos columnas
+    combinada.py         zapata combinada de dos columnas, rectangular o trapezoidal
   estructural/           concreto reforzado, común a zapatas, muros y dados
     concreto.py          punzonamiento, cortante, flexión, acero mínimo
     barras.py            barras #4 a #8, masa por metro y selección de separación
@@ -550,7 +551,7 @@ utilidades_app.py        tabla de estratos, colores y tablas de resultados comun
 - Carga sin inclinación en la capacidad portante. Con `ParametrosSuelo` se supone suelo homogéneo y nivel freático profundo; con `PerfilSuelo` se tienen en cuenta el nivel freático y los estratos: uno más débil bajo el de apoyo reduce la capacidad (Meyerhof y Hanna), y uno más firme a menos de B la aumenta.
 - Con momentos, por defecto la resultante debe quedar dentro del núcleo central (q_min ≥ 0). Con `Opciones(contacto_min=0.75)` (Configuración en la app) se acepta el contacto parcial si queda en contacto al menos esa fracción del área; el porcentaje es un criterio del diseñador. El cortante, el punzonamiento y la flexión se calculan integrando la distribución real de presiones últimas (trapezoidal, o triangular con contacto parcial) de cada combinación. El punzonamiento con momentos suma el esfuerzo por la transferencia del momento de la columna por excentricidad del cortante (C.11.11.7), con el momento completo de la columna.
 - `d` es el promedio de las dos capas de refuerzo.
-- `disenar_zapata` es para columna centrada. Las medianeras, esquineras y combinadas tienen sus funciones (`disenar_medianera`, `disenar_combinada`), con la presión admisible como dato y sin asentamientos; la zapata medianera se diseña sin la ayuda de la viga de contrapeso (conservador).
+- `disenar_zapata` es para columna centrada. Las medianeras, esquineras y combinadas tienen sus funciones (`disenar_medianera`, `disenar_combinada`), con `q_adm` o con `perfil=` (capacidad portante del área efectiva y asentamientos); la zapata medianera se diseña sin la ayuda de la viga de contrapeso (conservador).
 - Los asentamientos solo se calculan con `perfil=`: inmediato si los estratos de la zona de influencia tienen `E`, y por consolidación si hay estratos con `Cc`. Se usa la presión de servicio q = P/(B·L) + γ_prom·Df y se verifican contra `Opciones(asentamiento_max=...)` si se da. No hay asentamiento diferencial entre zapatas.
 - **Todavía no se verifican** las solicitaciones sísmicas o de vigas de amarre.
 - **Muros:** relleno drenado por defecto (H.6.5 pide drenes y filtros); con agua (`Relleno(hw=...)`) se suman su empuje y la subpresión, con el agua delante del muro al nivel de la base. Estratos horizontales bajo la base y empuje activo. El deslizamiento se verifica sin el empuje pasivo (H.6.7 b); el FS con pasivo solo se informa. La sobrecarga sobre el talón no se cuenta como estabilizante. En el muro de gravedad no se cuenta el suelo sobre la cara trasera. La estabilidad general (círculos bajo la base) supone la fundación uniforme hasta una profundidad H. El dentellón aporta solo el pasivo entre la base y su punta. El despiece no incluye desperdicio ni juntas.
@@ -577,7 +578,7 @@ Esta herramienta es de apoyo académico y profesional. Los resultados deben ser 
 - [x] Presión trapezoidal real en el diseño a flexión y cortante
 - [x] Memoria de cálculo en PDF y Word
 - [x] Cartilla de hierros a Excel
-- [x] Zapatas medianeras, esquineras y combinadas
+- [x] Zapatas medianeras, esquineras y combinadas (también trapezoidal), con perfil de suelo
 - [x] Muros de contención en voladizo y de gravedad: estabilidad, sismo y diseño del refuerzo
 - [x] Muros: longitudes de desarrollo, traslapos, despiece y cantidades de obra
 - [x] App organizada por módulos, con ayuda en tres niveles (dato, cuadro y página con buscador)

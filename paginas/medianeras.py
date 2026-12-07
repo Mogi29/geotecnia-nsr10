@@ -2,19 +2,27 @@
 de cuadros de flujo_app.py (sin etapas)."""
 
 import matplotlib.pyplot as plt
+import pandas as pd
 import streamlit as st
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Polygon, Rectangle
 
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.estructural.columna import texto_transferencia
+from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, disenar_combinada, disenar_medianera
+from geotecnia_nsr10.superficiales.diseno import texto_geotecnia
 from geotecnia_nsr10.superficiales.medianeras import texto_punzonamiento
-from utilidades_app import mostrar_tabla
+from utilidades_app import COLUMNAS, config_estratos, estratos_desde_tabla, mostrar_tabla
 
 encabezado("Zapatas medianeras y combinadas (NSR-10)", "medianeras", nivel="title")
 
 TIPOS = ["Medianera", "Esquinera", "Combinada"]
+MODOS = ["Dada por el estudio de suelos", "Perfil de suelo con nivel freático"]
+ESTRATOS = pd.DataFrame([
+    ["Relleno", 1.0, 17.0, None, 0.0, 0.0, None, None, None, None, None, None],
+    ["Arena", 14.0, 18.0, 20.0, 0.0, 30.0, 25000.0, None, None, None, None, None],
+], columns=list(COLUMNAS))
 CUADROS = [
     Cuadro("proyecto", "Proyecto", ":material/description:", 0),
     Cuadro("configuracion", "Configuración", ":material/settings:", 0),
@@ -30,14 +38,26 @@ CUADROS = [
 CONFIGURACION = [
     Opcion("tipo", "Tipo de zapata", st.selectbox, {
         "help": "Medianera: columna en un borde. Esquinera: columna en una esquina. Combinada: una zapata "
-                "rectangular para dos columnas."}, (TIPOS,)),
+                "para dos columnas."}, (TIPOS,)),
     Opcion("con_viga", "Con viga de contrapeso (medianera y esquinera)", st.checkbox, {
         "help": "La viga va hasta una columna interior y toma el momento de la excentricidad. Sin ella la zapata "
                 "solo sirve con cargas pequeñas."}),
+    Opcion("trapezoidal", "Permitir planta trapezoidal (combinada)", st.checkbox, {
+        "help": "Si la columna 1 tiene más carga, la zapata es más ancha de su lado para que la presión quede uniforme. Sin "
+                "marcar, es rectangular y la presión queda trapezoidal."}),
+    Opcion("modo", "Presión admisible", st.selectbox, {
+        "help": "Del estudio de suelos, o calculada con la ecuación general para un perfil de estratos, que también da "
+                "los asentamientos."}, (MODOS,)),
+    Opcion("FS", "Factor de seguridad de la capacidad portante", st.number_input, {
+        "min_value": 1.5, "step": 0.1, "help": "Con perfil de suelo. NSR-10 Tabla H.4.7-1: 3.0 para carga muerta + carga viva "
+                                               "normal."}),
+    Opcion("s_max_mm", "Asentamiento máximo [mm] (0 = no verificar)", st.number_input, {
+        "min_value": 0.0, "step": 5.0, "help": "Asentamiento total admisible, con perfil de suelo."}),
 ]
 
 f = Flujo("medianeras", CUADROS, comun={
-    "tipo": TIPOS[0], "con_viga": True, "q_adm": 200.0, "Df": 1.5, "rel": 1.0, "sx": 5.0, "sy": 5.0, "bv": 0.40, "hv": 0.60,
+    "tipo": TIPOS[0], "trapezoidal": False, "modo": MODOS[0], "FS": 3.0, "s_max_mm": 25.0, "estratos": ESTRATOS,
+    "hay_nf": True, "nf": 2.5, "con_viga": True, "q_adm": 200.0, "Df": 1.5, "rel": 1.0, "sx": 5.0, "sy": 5.0, "bv": 0.40, "hv": 0.60,
     "a1": None, "c1": 0.40, "c2": 0.40, "c1b": 0.40, "c2b": 0.40, "fc": 21.0, "fy": 420.0,
     "PD": 300.0, "PL": 150.0, "MxD": 0.0, "MxL": 0.0, "MyD": 0.0, "MyL": 0.0,
     "PDb": 450.0, "PLb": 225.0, "MxDb": 0.0, "MxLb": 0.0,
@@ -51,13 +71,17 @@ with f.cuadro:
 
     elif f.activo == "configuracion":
         encabezado("Configuración", "medianeras")
-        f.cuadro_configuracion(CONFIGURACION, "Presión admisible dada y concreto según el Título C de la NSR-10.")
+        f.cuadro_configuracion(CONFIGURACION, "Concreto según el Título C de la NSR-10.")
 
     elif f.activo == "cimentacion":
         encabezado("Suelo y cimentación", "medianeras")
         c1, c2, c3 = st.columns(3)
-        f.widget(c1.number_input, "q_adm", "q_adm [kPa]", min_value=10.0, step=10.0,
-                 help="Presión admisible bruta recomendada por el estudio de suelos.")
+        if f.valor("modo") == MODOS[0]:
+            f.widget(c1.number_input, "q_adm", "q_adm [kPa]", min_value=10.0, step=10.0,
+                     help="Presión admisible bruta recomendada por el estudio de suelos.")
+        elif f.widget(c1.checkbox, "hay_nf", "Hay nivel freático", help="Si no se marca, se supone profundo."):
+            f.widget(c1.number_input, "nf", "Profundidad del nivel freático [m]", min_value=0.0, step=0.1,
+                     help="Desde la superficie del terreno.")
         f.widget(c2.number_input, "Df", "Profundidad de desplante Df [m]", min_value=0.5, step=0.1,
                  help="De la superficie del terreno a la base de la zapata.")
         if combinada:
@@ -71,6 +95,10 @@ with f.cuadro:
                 f.widget(c1.number_input, "bv", "Ancho de la viga [m]", min_value=0.2, step=0.05,
                          help="Viga de contrapeso, de sección rectangular.")
                 f.widget(c2.number_input, "hv", "Altura de la viga [m]", min_value=0.3, step=0.05)
+        if f.valor("modo") == MODOS[1]:
+            st.caption("Estratos de arriba hacia abajo, al menos hasta Df + B. Para los asentamientos: E en los estratos bajo "
+                       "la base, y Cc y e0 (y Cr, OCR si es sobreconsolidado) en los compresibles.")
+            f.tabla("estratos", num_rows="dynamic", hide_index=True, width="stretch", column_config=config_estratos(ESTRATOS))
 
     elif f.activo == "geometria":
         encabezado("Columnas", "medianeras")
@@ -118,13 +146,19 @@ with f.cuadro:
 d = f.datos()
 r = error = None
 try:
-    mat, op = Materiales(fc=d.fc, fy=d.fy), Opciones(Df=d.Df, relacion_LB=d.rel)
+    mat, op = Materiales(fc=d.fc, fy=d.fy), Opciones(
+        Df=d.Df, relacion_LB=d.rel, asentamiento_max=d.s_max_mm / 1000 if d.s_max_mm > 0 else None)
+    con_perfil = d.modo == MODOS[1]
+    suelo = {"q_adm": None if con_perfil else d.q_adm, "FS": d.FS, "perfil": PerfilSuelo(
+        estratos_desde_tabla(d.estratos), nivel_freatico=d.nf if d.hay_nf else None) if con_perfil else None}
     if combinada:
         r = disenar_combinada((Cargas(d.PD, d.PL, d.MxD, d.MxL), Cargas(d.PDb, d.PLb, d.MxDb, d.MxLb)),
-                              (Columna(d.c1, d.c2), Columna(d.c1b, d.c2b)), d.sx, d.q_adm, d.a1, mat, op)
+                              (Columna(d.c1, d.c2), Columna(d.c1b, d.c2b)), d.sx, a1=d.a1, materiales=mat,
+                              opciones=op, trapezoidal=d.trapezoidal, **suelo)
     else:
-        r = disenar_medianera(Cargas(d.PD, d.PL, d.MxD, d.MxL, d.MyD, d.MyL), Columna(d.c1, d.c2), d.q_adm,
-                              d.tipo.lower(), (d.sx, d.sy) if d.con_viga else None, (d.bv, d.hv), mat, op)
+        r = disenar_medianera(Cargas(d.PD, d.PL, d.MxD, d.MxL, d.MyD, d.MyL), Columna(d.c1, d.c2),
+                              posicion=d.tipo.lower(), separacion=(d.sx, d.sy) if d.con_viga else None,
+                              seccion_viga=(d.bv, d.hv), materiales=mat, opciones=op, **suelo)
 except ValueError as e:
     error = str(e)
 
@@ -135,7 +169,7 @@ except ValueError as e:
 def dibujar_planta():
     fig, ax = plt.subplots(figsize=(10, 3.8))
     if combinada:
-        lx, ly, criticas = r.L, r.B, r.punzonamiento
+        lx, ly, criticas = r.L, max(r.B, r.B2), r.punzonamiento
         columnas = [(x, 0.0, c) for x, c in zip(r.x, r.columnas)]
     else:
         lx, ly, criticas = r.B, r.L, [r.punzonamiento]
@@ -151,7 +185,8 @@ def dibujar_planta():
         ax.axvline(-lx / 2, color="tab:brown", ls="-.", lw=1.2, label="Lindero")
         if d.tipo == "Esquinera":
             ax.axhline(-ly / 2, color="tab:brown", ls="-.", lw=1.2)
-    ax.add_patch(Rectangle((-lx / 2, -ly / 2), lx, ly, fill=False, lw=2, zorder=3))
+    y1, y2 = (r.B / 2, r.B2 / 2) if combinada else (ly / 2, ly / 2)
+    ax.add_patch(Polygon([(-lx / 2, -y1), (lx / 2, -y2), (lx / 2, y2), (-lx / 2, y1)], fill=False, lw=2, zorder=3))
     for i, (x, y, c) in enumerate(columnas):
         ax.add_patch(Rectangle((x - c.c1 / 2, y - c.c2 / 2), c.c1, c.c2, color="0.35", zorder=4,
                                label="Columna" if i == 0 else None))
@@ -170,12 +205,14 @@ def dibujar_planta():
     plt.close(fig)
 
 
+texto_B = r.texto_ancho if r is not None and combinada else f"{r.B:.2f}" if r is not None else ""
+
 with f.dibujo:
     if r is None:
         st.warning(error)
     else:
         dibujar_planta()
-        st.caption(f"B = {r.B:.2f} m, L = {r.L:.2f} m, h = {r.h:.2f} m. "
+        st.caption(f"B = {texto_B} m, L = {r.L:.2f} m, h = {r.h:.2f} m. "
                    + ("Cumple todas las verificaciones." if r.cumple else "No cumple alguna verificación."))
 
 
@@ -195,13 +232,15 @@ if f.activo in ("dimensionamiento", "viga", "despiece", "memoria"):
         if f.activo == "dimensionamiento":
             encabezado("Dimensionamiento", "medianeras")
             m1, m2, m3, m4 = st.columns(4)
-            m1.metric("B [m]", f"{r.B:.2f}")
+            m1.metric("B [m]", texto_B)
             m2.metric("L [m]", f"{r.L:.2f}")
             m3.metric("h [m]", f"{r.h:.2f}")
             m4.metric("Estado", "Cumple" if r.cumple else "No cumple")
             p = r.planta
             st.caption(f"Servicio: q_max = {p['q_max']:.1f} kPa (q_ef = {p['q_ef']:.1f} kPa), q_min = {p['q_min']:.1f} kPa"
                        + ("." if combinada else f"; reacción de la zapata {p['R']:.1f} kN con P = {p['P']:.1f} kN."))
+            for linea in texto_geotecnia(r.geotecnia, r.asentamientos):
+                st.caption(linea + ".")
             unidireccional = ([("Cortante a lo largo", r.cortante)] if combinada
                               else [("Cortante en x", r.cortante_x), ("Cortante en y", r.cortante_y)])
             mostrar_tabla([{"Chequeo": n, "Vu [kN]": c["Vu"], "phiVc [kN]": c["phiVc"], "Relación": c["relacion"]}

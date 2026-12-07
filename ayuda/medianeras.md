@@ -37,14 +37,21 @@ sección.
 
 #### Zapata combinada (C.15.10)
 
-Una zapata rectangular para dos columnas a una distancia $s$, con la columna 1 a $a_1$
+Una zapata para dos columnas a una distancia $s$, con la columna 1 a $a_1$
 del borde. Para que la presión sea uniforme, el centro debe quedar en la resultante:
 
 $$L = 2\left(a_1 + \frac{P_2\,s + M_1 + M_2}{P_1 + P_2}\right)$$
 
 Si con esa longitud no se cubre la columna 2, porque la del borde tiene más carga, la
-zapata se alarga hasta cubrirla y la presión queda trapezoidal. No se acepta que parte
-de la base se despegue.
+zapata se alarga hasta cubrirla. Si es **rectangular** la presión queda trapezoidal, y no se
+acepta que parte de la base se despegue. Si se permite la planta **trapezoidal**
+(Configuración), los anchos en los dos bordes se escogen para que el centroide quede en la
+resultante, a una distancia $x'$ del borde de la columna 1:
+
+$$B_1 + B_2 = rac{2A}{L}, \qquad x' = rac{L}{3}\,rac{B_1 + 2B_2}{B_1 + B_2}, \qquad rac{L}{3} < x' < rac{L}{2}$$
+
+El acero a lo largo va con la misma separación en toda la zapata, la que pide la sección
+más exigida, y las barras de los lados se cortan en el borde inclinado.
 
 - **A lo largo** es una viga rígida apoyada en las columnas y cargada por la presión del
   suelo mayorada. El momento entre columnas pide acero arriba, y los voladizos, abajo.
@@ -54,5 +61,7 @@ de la base se despegue.
 
 #### Alcance
 
-La presión admisible se da como dato. No se calculan asentamientos, zapatas trapezoidales
-ni la rigidez relativa entre la zapata y el suelo.
+La presión admisible se da como dato, o se calcula con un perfil de suelo, igual que en las
+zapatas aisladas, con los lados efectivos $B - 2e_x$ y $L - 2e_y$. Con el perfil se calcula también
+el asentamiento bajo el centro, con la presión media. No se calcula el asentamiento
+diferencial ni la rigidez relativa entre la zapata y el suelo.

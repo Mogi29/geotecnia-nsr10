@@ -78,6 +78,40 @@ class Opciones:
     ajustar_asentamiento: bool = False  # agranda la zapata hasta cumplir asentamiento_max
 
 
+def texto_geotecnia(g: Optional[dict], a: Optional[dict]) -> list[str]:
+    """Líneas de la memoria con la capacidad portante y los asentamientos, si se calcularon."""
+    lineas = []
+    if g:
+        lineas.append(
+            f"Capacidad portante: q = {g['q']:.1f} kPa, gamma_eq = {g['gamma_eq']:.2f} kN/m3, "
+            f"q_ult = {g['qu']:.1f} kPa, q_adm = {g['q_adm']:.1f} kPa (FS = {g['FS']:g})"
+        )
+        if "caso_nf" in g:
+            lineas.append(f"Nivel freático: {g['caso_nf']}")
+    if a:
+        partes = [f"{nombre} = {a[k]*1000:.1f} mm" for k, nombre in
+                  (("Se", "inmediato"), ("Sc", "consolidación")) if a[k] is not None]
+        limite = (f" <= {a['maximo']*1000:.0f} mm" if a["cumple"] else f" > {a['maximo']*1000:.0f} mm") \
+            if a["cumple"] is not None else ""
+        lineas.append(f"Asentamientos (q = {a['q']:.1f} kPa): " + ", ".join(partes)
+                      + f"; total = {a['total']*1000:.1f} mm{limite}")
+    return lineas
+
+
+def presion_efectiva(q_adm: Optional[float], perfil: Optional[PerfilSuelo], FS: float, op: Opciones):
+    """Función (B, L) -> (q_ef, capacidad portante o None) para una base de B x L efectivos."""
+    if (q_adm is None) == (perfil is None):
+        raise ValueError("Indique solo uno de q_adm o perfil")
+
+    def calcular(B, L):
+        geo = None if perfil is None else capacidad_portante_perfil(perfil, B, L, op.Df, FS)
+        q_ef = (geo["q_adm"] if geo else q_adm) - op.gamma_prom * op.Df
+        if q_ef <= 0:
+            raise ValueError("La presión admisible no alcanza para el peso del relleno")
+        return q_ef, geo
+    return calcular
+
+
 @dataclass
 class ResultadoZapata:
     B: float
@@ -127,22 +161,7 @@ class ResultadoZapata:
             "ZAPATA AISLADA - NSR-10",
             f"Dimensiones: B = {self.B:.2f} m, L = {self.L:.2f} m, h = {self.h:.2f} m (d = {self.d:.3f} m)",
         ]
-        if self.geotecnia:
-            g = self.geotecnia
-            lineas.append(
-                f"Capacidad portante: q = {g['q']:.1f} kPa, gamma_eq = {g['gamma_eq']:.2f} kN/m3, "
-                f"q_ult = {g['qu']:.1f} kPa, q_adm = {g['q_adm']:.1f} kPa (FS = {g['FS']:g})"
-            )
-            if "caso_nf" in g:
-                lineas.append(f"Nivel freático: {g['caso_nf']}")
-        if self.asentamientos:
-            a = self.asentamientos
-            partes = [f"{nombre} = {a[k]*1000:.1f} mm" for k, nombre in
-                      (("Se", "inmediato"), ("Sc", "consolidación")) if a[k] is not None]
-            limite = (f" <= {a['maximo']*1000:.0f} mm" if a["cumple"] else f" > {a['maximo']*1000:.0f} mm") \
-                if a["cumple"] is not None else ""
-            lineas.append(f"Asentamientos (q = {a['q']:.1f} kPa): " + ", ".join(partes)
-                          + f"; total = {a['total']*1000:.1f} mm{limite}")
+        lineas += texto_geotecnia(self.geotecnia, self.asentamientos)
         lineas += [
             f"Servicio: q_max = {self.planta['q_max']:.1f} kPa {'<=' if self.planta['q_max'] <= self.planta['q_ef'] + 1e-6 else '>'} q_ef = {self.planta['q_ef']:.1f} kPa; "
             f"q_min = {self.planta['q_min']:.1f} kPa"

@@ -19,6 +19,9 @@ equilibrio del bloque que encierra la sección:
 
     vu = Vu/(b0 d) + gamma_v M c/J <= phi Vc/(b0 d)
 
+Con un perfil de suelo, la capacidad portante se calcula con el área efectiva
+(B - 2 ex) x (L - 2 ey) y se compara con la presión máxima.
+
 Ejes: B en x (del borde hacia adentro), L en y, origen en el centro de la base.
 Unidades: m, kN, kN·m; f'c y fy en MPa; acero en mm2.
 """
@@ -31,7 +34,8 @@ from typing import Optional
 
 from ..estructural import barras, columna as seccion_columna, concreto, despiece
 from .dimensionamiento import plano_presiones, presiones_suelo
-from .diseno import Cargas, Columna, Materiales, Opciones, _integrar
+from ..suelo import PerfilSuelo
+from .diseno import Cargas, Columna, Materiales, Opciones, _asentamientos, _integrar, presion_efectiva, texto_geotecnia
 
 POSICIONES = {"medianera": "Medianera", "esquinera": "Esquinera"}
 H_MAX = 2.5  # altura máxima que se prueba [m]
@@ -169,18 +173,22 @@ class ResultadoMedianera:
     transferencia: dict
     vigas: dict = field(default_factory=dict)  # viga de contrapeso de cada dirección, "x" y "y"
     avisos: list = field(default_factory=list)
+    geotecnia: Optional[dict] = None
+    asentamientos: Optional[dict] = None
 
     @property
     def cumple(self) -> bool:
         return all(c["cumple"] for c in (self.punzonamiento, self.cortante_x, self.cortante_y, self.flexion_x,
                                          self.flexion_y, self.transferencia, *self.vigas.values(),
-                                         *(f["anclaje"] for f in self.despiece)))
+                                         *(f["anclaje"] for f in self.despiece))
+                   ) and (self.asentamientos or {}).get("cumple") is not False
 
     def resumen(self) -> str:
         p = self.planta
         lineas = [
             f"ZAPATA {POSICIONES[self.posicion].upper()} - NSR-10",
             f"Dimensiones: B = {self.B:.2f} m, L = {self.L:.2f} m, h = {self.h:.2f} m (d = {self.d:.3f} m)",
+            *texto_geotecnia(self.geotecnia, self.asentamientos),
             f"Servicio: P = {p['P']:.1f} kN, reacción R = {p['R']:.1f} kN; q_max = {p['q_max']:.1f} <= q_ef = "
             f"{p['q_ef']:.1f} kPa; contacto {100 * p['contacto']:.0f} %",
             f"Punzonamiento: {texto_punzonamiento(self.punzonamiento)}"]
@@ -247,26 +255,27 @@ def _fila(marca, r, As_req, lado, c, en_borde, rec, mat) -> dict:
     return f
 
 
-def disenar_medianera(cargas: Cargas, columna: Columna, q_adm: float, posicion: str = "medianera",
+def disenar_medianera(cargas: Cargas, columna: Columna, q_adm: Optional[float] = None, posicion: str = "medianera",
                       separacion: Optional[tuple[float, float]] = (5.0, 5.0),
                       seccion_viga: tuple[float, float] = (0.40, 0.60),
-                      materiales: Materiales = Materiales(), opciones: Opciones = Opciones()) -> ResultadoMedianera:
+                      materiales: Materiales = Materiales(), opciones: Opciones = Opciones(),
+                      perfil: Optional[PerfilSuelo] = None, FS: float = 3.0) -> ResultadoMedianera:
     """Diseña una zapata con la columna en el borde o en la esquina del predio.
 
+    q_adm o perfil: la presión admisible, o el perfil de suelo para calcularla con
+        el factor de seguridad FS, y los asentamientos.
     separacion: distancia entre ejes a la columna interior en x y en y [m], para
         las vigas de contrapeso (la de y solo se usa en la esquinera). None: sin vigas.
     seccion_viga: (b, h) de las vigas [m].
     opciones: se usan Df, gamma_prom, recubrimiento, relacion_LB, h_inicial,
-        barra_supuesta y contacto_min (por defecto 1 con viga y 0.5 sin viga).
+        barra_supuesta, asentamiento_max y contacto_min (por defecto 1 con viga y 0.5 sin viga).
     """
     if posicion not in POSICIONES:
         raise ValueError(f"Posición desconocida: {posicion}. Use {', '.join(POSICIONES)}.")
     op, mat, c1, c2 = opciones, materiales, columna.c1, columna.c2
     ejes = ("x", "y") if posicion == "esquinera" else ("x",)
     ejes_viga = ejes if separacion else ()
-    q_ef = q_adm - op.gamma_prom * op.Df
-    if q_ef <= 0:
-        raise ValueError("La presión admisible no alcanza para el peso del relleno")
+    capacidad = presion_efectiva(q_adm, perfil, FS, op)
     P, Mx, My = cargas.servicio()
     if P <= 0:
         raise ValueError("La carga axial de servicio debe ser positiva")
@@ -297,6 +306,7 @@ def disenar_medianera(cargas: Cargas, columna: Columna, q_adm: float, posicion: 
             q_max, q_min, contacto = presiones_suelo(R, mx, my, B, L)
         except ValueError:  # la resultante cae fuera de la base
             q_max, q_min, contacto = math.inf, 0.0, 1.0
+        q_ef, geo = (0.0, None) if q_max == math.inf else capacidad(B - 2 * abs(mx) / R, L - 2 * abs(my) / R)
         if contacto >= contacto_min - 1e-9:
             if q_max <= q_ef + 1e-9:
                 break
@@ -349,5 +359,9 @@ def disenar_medianera(cargas: Cargas, columna: Columna, q_adm: float, posicion: 
             avisos.append("La viga de contrapeso no alcanza: aumente su sección.")
     else:
         avisos = ["Sin viga de contrapeso, la columna debe resistir el momento P e que le pasa la zapata."]
+    asent = None
+    if perfil is not None:
+        asent, mas = _asentamientos(perfil, R, B * contacto, L, op)
+        avisos += geo["avisos"] + mas
     return ResultadoMedianera(posicion, columna, B, L, h, d, planta, pz, vx, vy, fx, fy, rx, ry, filas,
-                              despiece.cantidades(filas, B, L, h), tb, vigas, avisos)
+                              despiece.cantidades(filas, B, L, h), tb, vigas, avisos, geo, asent)

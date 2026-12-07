@@ -4,8 +4,10 @@ equilibrio y contra las fórmulas de columna interior ya validadas."""
 import pytest
 
 from geotecnia_nsr10.estructural import concreto
-from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, disenar_combinada, disenar_medianera
-from geotecnia_nsr10.superficiales.combinada import fuerzas_seccion
+from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
+from geotecnia_nsr10.superficiales import (Cargas, Columna, Materiales, Opciones, capacidad_portante_perfil,
+                                           disenar_combinada, disenar_medianera)
+from geotecnia_nsr10.superficiales.combinada import fuerzas_seccion, plano_trapecio
 from geotecnia_nsr10.superficiales.medianeras import propiedades_seccion, punzonamiento_excentrico, viga_contrapeso
 
 K = Columna(0.4, 0.4)
@@ -121,7 +123,7 @@ def test_bowles_9_1_combinada():
     L, B = 2 * (0.15 + (86.8 + 124 + 4.6 * 1366) / 2203), 2.307
     assert L == pytest.approx(6.196, abs=1e-3)
     args = ((837, 1366), (86.8, 124), (Columna(0.3, 0.3), Columna(0.38, 0.38)), (0.15 - L / 2, 4.75 - L / 2),
-            (2203 / (L * B), 0, 0), L, B)
+            (2203 / (L * B), 0, 0), L, B, B)
     # distancia al borde: cortante y momento de la salida del programa B-15
     for x, V, M in ((0.30, -730.33, -22.75), (1.0, -481.45, -446.87), (2.0, -125.89, -750.54),
                     (3.0, 229.66, -698.66), (4.56, 784.33, 92.26), (4.94, -446.56, 280.43)):
@@ -134,3 +136,58 @@ def test_bowles_9_3_viga_de_contrapeso():
     assert (r.B, r.L) == pytest.approx((2.80, 2.15))
     assert r.planta["R"] == pytest.approx(1103.6, abs=0.1)
     assert r.vigas["x"]["descarga"] == pytest.approx(213.6, abs=0.1)
+
+
+def test_bowles_9_2_trapezoidal():
+    # anchos de 4.273 y 2.065 m, L = 5.94 m, columnas de 0.46 m; cargas mayoradas con los factores del libro
+    P, L, B1, B2 = (3067.2, 2382.0), 5.94, 4.273, 2.065
+    xs = (0.23 - L / 2, 5.71 - L / 2)
+    plano = plano_trapecio(sum(P), P[0] * xs[0] + P[1] * xs[1], L, B1, B2)
+    assert plano[0] == pytest.approx(289.5, abs=0.1) and abs(plano[1]) * L / 2 < 0.2  # presión uniforme
+    args = (P, (0, 0), (Columna(0.46, 0.46),) * 2, xs, plano, L, B1, B2)
+    # distancia al borde ancho: cortante (signo contrario) y momento de la tabla del libro
+    for x, V, M in ((0.6, -2344.6, -916.1), (1.2, -1660.6, -2115.8), (1.8, -1015.4, -2916.6), (2.828, 0.0, -3428.7),
+                    (3.6, 688.1, -3159.0), (4.8, 1630.3, -1752.4), (5.94, 0.0, 0.0)):
+        assert fuerzas_seccion(x - L / 2, *args) == pytest.approx((V, M), abs=2.5)
+
+
+def test_combinada_trapezoidal():
+    cargas, sep = (Cargas(1200, 816), Cargas(900, 660)), 5.48
+    k = Columna(0.46, 0.46)
+    op = Opciones()
+    r = disenar_combinada(cargas, (k, k), sep, 190 + op.gamma_prom * op.Df, opciones=op, trapezoidal=True)
+    # con cargas de servicio: x' = 0.23 + 5.48 x 1560/3576 = 2.6206 m y A = 3576/190 = 18.82 m2
+    suma = 2 * 18.82 / r.L
+    f2 = 3 * 2.6206 / r.L - 1
+    assert r.L == pytest.approx(5.95) and r.cumple
+    assert r.B2 == pytest.approx(suma * f2, abs=0.1) and r.B == pytest.approx(suma * (1 - f2), abs=0.1)
+    assert r.planta["q_max"] <= 190 and r.planta["q_min"] > 0.95 * r.planta["q_max"]
+    for _, V, M in r.diagramas.values():
+        assert V[-1] == pytest.approx(0, abs=1e-6) and M[-1] == pytest.approx(0, abs=1e-6)
+    # gasta menos concreto en planta que la rectangular con presión trapezoidal
+    q = disenar_combinada(cargas, (k, k), sep, 190 + op.gamma_prom * op.Df, opciones=op)
+    assert q.B == q.B2 and (r.B + r.B2) / 2 < q.B
+    # sin necesidad, la trapezoidal es la misma rectangular
+    a, b = (disenar_combinada((Cargas(400, 200), Cargas(600, 300)), (K, K), 4.5, 200, trapezoidal=x) for x in (True, False))
+    assert (a.B, a.B2, a.L, a.h) == (b.B, b.B2, b.L, b.h)
+
+
+def test_capacidad_y_asentamiento_con_perfil():
+    perfil = PerfilSuelo([Estrato(1, 17), Estrato(25, 18, 20, phi=30, E=25000)], nivel_freatico=2.5)
+    op = Opciones(asentamiento_max=0.025)
+    r = disenar_medianera(Cargas(300, 150), K, perfil=perfil, opciones=op)
+    g = capacidad_portante_perfil(perfil, r.B, r.L, 1.5)  # con la viga la presión es uniforme: área completa
+    assert r.planta["q_ef"] == pytest.approx(g["q_adm"] - 30) and r.planta["q_max"] <= r.planta["q_ef"]
+    assert r.asentamientos["total"] > 0 and r.cumple == r.asentamientos["cumple"]
+    assert "Capacidad portante" in r.resumen() and "Asentamientos" in r.resumen()
+    # sin viga el ancho efectivo es c1
+    s = disenar_medianera(Cargas(40, 20), K, separacion=None, opciones=Opciones(relacion_LB=2), perfil=perfil)
+    assert s.planta["q_ef"] == pytest.approx(capacidad_portante_perfil(perfil, 0.4, s.L, 1.5)["q_adm"] - 30)
+    c = disenar_combinada((Cargas(500, 250), Cargas(300, 150)), (K, K), 4.5, perfil=perfil)
+    g = capacidad_portante_perfil(perfil, c.B, c.L - 2 * abs(c.planta["e"]), 1.5)
+    assert c.planta["q_ef"] == pytest.approx(g["q_adm"] - 30) and c.planta["q_max"] <= c.planta["q_ef"]
+    corto = disenar_combinada((Cargas(500, 250), Cargas(300, 150)), (K, K), 4.5, perfil=perfil,
+                              opciones=Opciones(asentamiento_max=0.001))
+    assert not corto.cumple
+    with pytest.raises(ValueError, match="solo uno"):
+        disenar_medianera(Cargas(300, 150), K, 200, perfil=perfil)
