@@ -173,3 +173,12 @@ def test_agranda_la_zapata_hasta_anclar_el_refuerzo():
     assert r.L >= 0.8 + 2 * (0.075 + 0.279)
     assert r.planta["L"] == r.L
     assert any("agrandó" in a for a in r.avisos)
+
+
+def test_zapata_casi_cuadrada():
+    # Franjas exteriores de (L - B)/2 = 0.10 m: no caben barras, así que el acero corto va uniforme
+    # y aumentado en 2 beta/(beta + 1); la banda de ancho B recibe al menos 2/(beta + 1) del total.
+    r = disenar_zapata(Cargas(600, 300), Columna(0.3, 0.3), q_adm=200, opciones=Opciones(relacion_LB=1.1))
+    assert 0 < (r.L - r.B) / 2 < 0.187 and r.banda is None and r.cumple
+    beta = r.L / r.B
+    assert r.refuerzo_x["As_prov"] * r.B / r.L >= 2 / (beta + 1) * r.flexion_x["As"]

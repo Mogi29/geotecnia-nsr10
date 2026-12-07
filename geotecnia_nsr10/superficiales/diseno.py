@@ -450,6 +450,12 @@ def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
     planos = _planos_ultimos(cargas, B, L)
 
     Pu_max = max(Pu for Pu, *_ in planos)
+    corto, largo = min(B, L), max(B, L)
+    ancho_ext = (largo - corto) / 2
+    # Si en las franjas exteriores no caben dos barras, el acero corto va uniforme y
+    # aumentado para que la banda central reciba su fracción (C.15.4.4.2).
+    angostas = 1e-6 < ancho_ext < opciones.recubrimiento + barras.BARRAS["#4"][0] + 0.10
+    aumento = 2 * largo / (largo + corto) if angostas else 1.0
     db = barras.BARRAS[opciones.barra_supuesta][0]
     h = opciones.h_inicial
     while h <= h_max + 1e-9:
@@ -460,8 +466,8 @@ def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
         ok = (d >= 0.15 and tb["cumple"] and pz["cumple"] and vx["cumple"] and vy["cumple"]
               and fx["cumple"] and fy["cumple"])
         if ok:
-            rx = barras.seleccionar_barras(fx["As"], L, h, opciones.recubrimiento)
-            ry = barras.seleccionar_barras(fy["As"], B, h, opciones.recubrimiento)
+            rx = barras.seleccionar_barras(fx["As"] * (aumento if B < L else 1.0), L, h, opciones.recubrimiento)
+            ry = barras.seleccionar_barras(fy["As"] * (aumento if L < B else 1.0), B, h, opciones.recubrimiento)
             db_real = max(rx["db"], ry["db"])
             if db_real > db + 1e-6:
                 db = db_real  # recalcular d con la barra realmente usada
@@ -472,13 +478,11 @@ def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
         raise ValueError(f"No se encontró una altura h <= {h_max} m que cumpla")
 
     banda = None
-    if abs(B - L) > 1e-6:
-        corto, largo = min(B, L), max(B, L)
+    if ancho_ext > 1e-6 and not angostas:
         flex_corta = fx if B < L else fy  # barras que cubren la luz corta
         frac = concreto.fraccion_banda_central(B, L)
         As_banda = frac * flex_corta["As"]
         As_ext = (flex_corta["As"] - As_banda) / 2
-        ancho_ext = (largo - corto) / 2
         banda = {
             "fraccion": frac,
             "ancho_banda": corto,
