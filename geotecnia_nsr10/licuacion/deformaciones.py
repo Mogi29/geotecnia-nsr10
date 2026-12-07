@@ -3,7 +3,7 @@ deformaciones de Idriss y Boulanger (2008) en función de la densidad relativa:
 
     Dr = raíz((N1)60cs / 46)                    con el SPT
     Dr = 0.478 Qtn,cs^0.264 - 1.063             con el CPT
-    gamma_lim = 1.859 (1.1 - Dr)^3 >= 0
+    gamma_lim = 1.859 (1.1 - Dr)^3, entre 0 y 0.5
     F_alfa = 0.032 + 4.7 Dr - 6.0 Dr²           (Dr >= 0.39)
     gamma_max = 0                                                          FS >= 2
               = min(gamma_lim, 0.035 (2 - FS)(1 - F_alfa)/(FS - F_alfa))   F_alfa < FS < 2
@@ -30,7 +30,7 @@ from .spt import ResultadoLicuacion
 
 def deformacion(Dr: float, FS: float) -> tuple[float, float]:
     """(gamma_max, eps_v) como fracción, con Dr como fracción."""
-    g_lim = max(1.859 * (1.1 - Dr) ** 3, 0.0)
+    g_lim = min(max(1.859 * (1.1 - Dr) ** 3, 0.0), 0.5)
     D = max(Dr, 0.39)  # F_alfa se ajustó para (N1)60cs >= 7
     F = 0.032 + 4.7 * D - 6.0 * D ** 2
     if FS >= 2:

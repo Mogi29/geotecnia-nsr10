@@ -3,11 +3,14 @@ la versión del NCEER (Youd et al., 2001), con la normalización de Robertson
 (2009) de geotecnia_nsr10.ensayos.cpt.
 
     Qtn,cs = Kc Qtn
-    Kc = 1.0                                                         Ic <= 1.64
+    Kc = 1.0                             Ic <= 1.64, o 1.64 < Ic < 2.36 con Fr < 0.5 %
     Kc = -0.403 Ic^4 + 5.581 Ic^3 - 21.63 Ic^2 + 33.75 Ic - 17.88    Ic > 1.64
     CRR7.5 = 0.833 (Qtn,cs / 1000) + 0.05       Qtn,cs < 50
     CRR7.5 = 93 (Qtn,cs / 1000)^3 + 0.08        50 <= Qtn,cs < 160
     FS = CRR7.5 MSF Ksigma / CSR
+
+Para la licuación, CN = (pa/sigma'v)^n no pasa de 1.7 (Youd et al., 2001). Con Fr < 0.5 %
+el Ic alto puede ser de una arena limpia muy suelta y no de una con finos.
 
 CSR, MSF y Ksigma son los mismos del método con el SPT (licuacion.spt).
 No se evalúan las lecturas sobre el nivel freático, las de comportamiento
@@ -18,15 +21,16 @@ densa (Qtn,cs >= 160).
 from __future__ import annotations
 
 from ..ensayos import SondeoCPT
+from ..ensayos.spt import CN_MAX, PA
 from .spt import (NF_SIN_AMENAZA, ResultadoLicuacion, csr, factor_k_sigma, factor_magnitud, factor_rd)
 
 IC_FINOS = 2.6
 QTN_CS_DENSO = 160.0
 
 
-def factor_kc(Ic: float) -> float:
+def factor_kc(Ic: float, Fr: float = 1.0) -> float:
     """Factor de corrección por finos Kc de Robertson y Wride (1998)."""
-    if Ic <= 1.64:
+    if Ic <= 1.64 or (Ic < 2.36 and Fr < 0.5):
         return 1.0
     return -0.403 * Ic ** 4 + 5.581 * Ic ** 3 - 21.63 * Ic ** 2 + 33.75 * Ic - 17.88
 
@@ -84,8 +88,8 @@ def evaluar_licuacion_cpt(sondeo: SondeoCPT, amax: float, Mw: float = 7.5, f_k_s
         elif t["Ic"] > IC_FINOS:
             fila["estado"] = "comportamiento fino (Ic > 2.6): revisar con IP, wn y LL"
         else:
-            fila["Kc"] = factor_kc(t["Ic"])
-            fila["Qtn_cs"] = fila["Kc"] * t["Qtn"]
+            fila["Kc"] = factor_kc(t["Ic"], t["Fr"])
+            fila["Qtn_cs"] = fila["Kc"] * min(t["Qtn"], CN_MAX * (t["qt"] - t["sigma_v"]) / PA)
             if fila["Qtn_cs"] >= QTN_CS_DENSO:
                 fila["estado"] = "denso, Qtn,cs >= 160: no se licúa"
             else:

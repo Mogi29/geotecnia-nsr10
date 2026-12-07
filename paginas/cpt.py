@@ -25,7 +25,7 @@ ESTRATOS_INICIALES = pd.DataFrame([
 _Z = [0.5 * i for i in range(1, 29)]
 LECTURAS_INICIALES = pd.DataFrame({
     "z [m]": _Z,
-    "qc [MPa]": [0.30 + 0.03 * i for i in range(8)] + [3.0, 3.6, 4.2, 4.8, 5.4, 6.0]
+    "qc [MPa]": [0.30 + 0.03 * i for i in range(8)] + [3.3, 3.7, 4.2, 4.8, 5.4, 6.0]
                 + [9.0 + 0.5 * i for i in range(14)],
     "fs [kPa]": [9.0 + 1.0 * i for i in range(8)] + [55.0, 60.0, 64.0, 68.0, 72.0, 75.0]
                 + [70.0 + 3 * i for i in range(14)],

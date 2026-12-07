@@ -414,6 +414,7 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Solicitaciones con presión trapezoidal: Pu = 1000, Mux = 200, zapata 2 × 2, columna 0.4, d = 0.4 | Vu punzonamiento 840 kN, cortante 296 kN, Mu en la cara 230.4 kN·m (256 con la presión máxima uniforme) | Cálculo a mano |
 | Punzonamiento con momento (C.11.11.7): columna 0.4 × 0.4, d = 0.4, Vu = 840 kN, Mux = 200 kN·m | γv = 0.4, Jc = 0.1451 m⁴, vu = 656.25 + 220.59 = 876.84 kPa | Cálculo a mano |
 | Idriss y Boulanger: N = 15; Dr = 0.5 y FS = 1.5 | CRR7.5 = 0.156; γmax = 0.334 %, εv = 0.144 % | Cálculo manual |
+| Idriss y Boulanger: sondeo de 15 ensayos, amax = 0.28 g | FS de 0.58 a 1.27 con diferencia < 0.015; γmax y asentamiento por ensayo | Idriss y Boulanger (2008), apéndices A y C |
 | Licuación con el CPT | Kc(2.0) = 1.300; CRR7.5 = 0.173 con Qtn,cs = 100 y 0.0833 con 40; CSR = 0.2343 a 6 m con NF a 2 m y amax = 0.25 g | Cálculo manual |
 | Licuación: z = 6 m, NF a 2 m, N = 12, FC = 15 %, amax = 0.25 g, Mw = 7.5 | CSR = 0.2364, (N1)60cs = 16.32, CRR7.5 = 0.1736, FS = 0.734 (1.059 con Mw = 6.5) | Cálculo manual |
 | Factor de influencia bajo la esquina, m = n = 1 / m = 2, n = 1 / m = n = 0.5 | 0.1752 / 0.1999 / 0.0840 | Tabla de Newmark |
@@ -457,6 +458,7 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Viga semi-infinita sobre resortes, cabeza libre y empotrada | y0 = 2Hβ/k y Hβ/k, Mmax = 0.3224 H/β, M0 = H/2β | Solución exacta (Hetényi) |
 | Estrato débil a 4D de la punta: 900 kPa sobre 180 kPa | qp = 468 kPa | Cálculo manual |
 | LCPC en arena con qc = 10 MPa, pilote preexcavado | qp = 4000 kPa, f = 80 kPa | Cálculo manual |
+| LCPC, acero hincado en arena con qc = 10 MPa | f = 50 kPa | Robertson y Cabal, tablas 12 y 13 |
 | Curvas p-y con carga pequeña | Igual a k = nh z; con carga grande la suma de las reacciones es H | `analisis_lateral` y equilibrio |
 | Pilote casi rígido con k constante | y0 = 4H/(kL), giro −6H/(kL²) | Equilibrio de cuerpo rígido |
 | Grupo de 3 × 4 pilotes de 356 mm en dos arcillas, s = 889 mm, L = 18.29 m | Suma de los pilotes 14 297 kN (el libro toma α = 0.51 en vez del 0.525 de su tabla y da 14 011 kN); bloque 19 208 kN con Nc* = 8.73 de la figura digitalizada (19 217 kN con el 8.75 que lee el libro); gobierna la suma | Das, ejemplo 11.18 |
@@ -465,6 +467,8 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Eficiencias de un grupo de 3 × 3, D = 0.4 m, s = 1.2 m | Converse-Labarre 0.727, Los Angeles 0.792, Seiler y Keeney 0.709, bloque 0.990 | Das, Tabla 11.17, cálculo manual |
 | Zapata medianera con viga de contrapeso, PD = 300, PL = 150 kN, s = 5 m, q_adm = 200 kPa | Descarga P e/(s − e), Mu = Pu e y voladizos con la reacción R | Cálculo manual (equilibrio) |
 | Zapata combinada, 600 y 900 kN a 4.5 m | L = 5.80 m; Mu entre columnas 768 kN·m y en el voladizo 139.7 kN·m | Cálculo manual |
+| Zapata combinada de 837 y 1366 kN (mayoradas) a 4.6 m | L = 6.196 m; V y M en seis secciones con diferencia < 0.02 | Bowles, ejemplo 9-1 |
+| Viga de contrapeso, P = 890 kN, s = 6.2 m, e = 1.2 m | R = 1103.6 kN, zapata de 2.80 × 2.15 m | Bowles, ejemplo 9-3 |
 | Dado rígido de 3 × 2 pilotes, s = 1.5 m, P = 1800 kN, Mx = 270 y My = 135 kN·m | Carga máxima 375 kN y mínima 225 kN | Cálculo manual |
 | Dado de 2 × 2 pilotes de 0.5 m, s = 1.5 m, PD = 1200, PL = 600 kN, f'c = 28 MPa | B = L = 2.50 m, h = 0.65 m (con 0.60 m falla el punzonamiento), Mu = 600 kN·m por dirección | Cálculo manual |
 | Sección de 0.40 × 0.40 m, 4 #8, f'c = 28 MPa, eje neutro a 0.20 m | φPn = 1049 kN, φMn = 199 kN·m | Cálculo manual |

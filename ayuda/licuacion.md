@@ -80,6 +80,9 @@ $$Q_{tn,cs} = K_c\,Q_{tn}, \qquad K_c = \begin{cases} 1.0 & I_c \le 1.64 \\ -0.4
 
 $$CRR_{7.5} = 0.833\,\frac{Q_{tn,cs}}{1000} + 0.05 \;\;(Q_{tn,cs} < 50), \qquad CRR_{7.5} = 93\left(\frac{Q_{tn,cs}}{1000}\right)^3 + 0.08 \;\;(50 \le Q_{tn,cs} < 160)$$
 
+Cerca de la superficie $C_N = (p_a/\sigma'_v)^n$ no pasa de 1.7. Con $1.64 < I_c < 2.36$ y
+$F_r < 0.5$ % se usa $K_c = 1$: puede ser una arena limpia muy suelta y no una con finos.
+
 No se evalúan las lecturas sobre el nivel freático, las de comportamiento fino
 ($I_c > 2.6$) ni las de arena densa ($Q_{tn,cs} \ge 160$). Con $I_c$ entre 2.4
 y 2.6, $K_c$ cambia mucho: conviene confirmar con muestras.
@@ -98,14 +101,15 @@ La NSR-10 (H.7.4.5) pide estimarlos si hay suelos licuables. Con la densidad rel
 $D_r = \sqrt{(N_1)_{60cs}/46}$ y el FS de cada ensayo se calculan la deformación cortante
 máxima y la volumétrica (Idriss y Boulanger, 2008):
 
-$$\gamma_{lim} = 1.859(1.1 - D_r)^3 \qquad F_\alpha = 0.032 + 4.7D_r - 6.0D_r^2$$
+$$\gamma_{lim} = 1.859(1.1 - D_r)^3 \le 0.5 \qquad F_\alpha = 0.032 + 4.7D_r - 6.0D_r^2$$
 
 $$\gamma_{max} = \min\left(\gamma_{lim},\; 0.035(2 - FS)\frac{1 - F_\alpha}{FS - F_\alpha}\right) \qquad \varepsilon_v = 1.5\,e^{-2.5D_r}\min(0.08, \gamma_{max})$$
 
 El asentamiento es $\sum \varepsilon_v\,\Delta z$ y el índice de desplazamiento lateral es
 $LDI = \sum \gamma_{max}\,\Delta z$. El corrimiento (Zhang et al., 2004) es $(S + 0.2)LDI$ en terreno
 con pendiente S entre 0.2 y 3.5 %, y $6(L/H)^{-0.8}LDI$ a una distancia L de una cara libre
-de altura H.
+de altura H. Zhang et al. lo ajustaron con sismos de $M_w$ entre 6.4 y 9.2, $a_{max}$ entre 0.19 y
+0.6 g y caras libres de menos de 18 m. Su error usual va de la mitad al doble.
 
 #### Limitaciones
 

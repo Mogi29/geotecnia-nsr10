@@ -91,9 +91,9 @@ y anclarse en el dado.
 #### CPT: método LCPC (comparación)
 
 Bustamante y Gianeselli (1982): $q_p = k_c\,q_{ca}$, con $q_{ca}$ el promedio de $q_c$ a 1.5D
-arriba y abajo de la punta sin los valores extremos, y $f = q_c/\alpha \le f_{lim}$ en el
-fuste. Los coeficientes dependen del suelo, de $q_c$ y de si el pilote es preexcavado o
-hincado. El método divide la punta por 3 y el fuste por 2.
+arriba y abajo de la punta, sin los valores muy altos ni los muy bajos de arriba, y $f = q_c/\alpha \le f_{lim}$ en el
+fuste. Los coeficientes dependen del suelo, de $q_c$ y de si el pilote es preexcavado,
+hincado de concreto o hincado de acero. El método divide la punta por 3 y el fuste por 2.
 
 #### Correlaciones con el SPT (comparación)
 

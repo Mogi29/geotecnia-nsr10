@@ -5,6 +5,7 @@ import pytest
 
 from geotecnia_nsr10.estructural import concreto
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, disenar_combinada, disenar_medianera
+from geotecnia_nsr10.superficiales.combinada import fuerzas_seccion
 from geotecnia_nsr10.superficiales.medianeras import propiedades_seccion, punzonamiento_excentrico, viga_contrapeso
 
 K = Columna(0.4, 0.4)
@@ -113,3 +114,23 @@ def test_sin_punzonamiento_si_la_seccion_sale_por_lados_opuestos():
     # columna de 0.4 con d = 0.8 en una base de 1.0 m de ancho: c + d = 1.2 m > 1.0 m
     z = punzonamiento_excentrico(800, 0, 0, 0, 0, K, 0.8, 5.0, 1.0, (160.0, 0.0, 0.0), 21)
     assert z["lados"] == 0 and z["cumple"]
+
+
+def test_bowles_9_1_combinada():
+    # cargas mayoradas con los factores del libro; L = 2 (0.15 + 2.948) = 6.196 m y B = 2.307 m
+    L, B = 2 * (0.15 + (86.8 + 124 + 4.6 * 1366) / 2203), 2.307
+    assert L == pytest.approx(6.196, abs=1e-3)
+    args = ((837, 1366), (86.8, 124), (Columna(0.3, 0.3), Columna(0.38, 0.38)), (0.15 - L / 2, 4.75 - L / 2),
+            (2203 / (L * B), 0, 0), L, B)
+    # distancia al borde: cortante y momento de la salida del programa B-15
+    for x, V, M in ((0.30, -730.33, -22.75), (1.0, -481.45, -446.87), (2.0, -125.89, -750.54),
+                    (3.0, 229.66, -698.66), (4.56, 784.33, 92.26), (4.94, -446.56, 280.43)):
+        assert fuerzas_seccion(x - L / 2, *args) == pytest.approx((V, M), abs=0.02)
+
+
+def test_bowles_9_3_viga_de_contrapeso():
+    op = Opciones(relacion_LB=0.7678)
+    r = disenar_medianera(Cargas(890, 0), K, 183.6 + op.gamma_prom * op.Df, separacion=(6.2, 6.2), opciones=op)
+    assert (r.B, r.L) == pytest.approx((2.80, 2.15))
+    assert r.planta["R"] == pytest.approx(1103.6, abs=0.1)
+    assert r.vigas["x"]["descarga"] == pytest.approx(213.6, abs=0.1)

@@ -386,8 +386,15 @@ def test_lcpc():
     assert r["Qs"] == pytest.approx(math.pi * 0.5 * 10 * 80)
     assert r["Q_adm"] == pytest.approx(r["Qp"] / 3 + r["Qs"] / 2)
     assert capacidad_lcpc(s, Pilote(0.5, 10, tipo="hincado"))["qp"] == pytest.approx(5000)
+    # acero hincado (IIB): f = 10000/200
+    acero = capacidad_lcpc(s, Pilote(0.5, 10, tipo="hincado", material="acero"))
+    assert acero["Qs"] == pytest.approx(math.pi * 0.5 * 10 * 50)
     with pytest.raises(ValueError, match="llega"):
         capacidad_lcpc(s, Pilote(0.5, 18))
+    # punta a 10 m, lecturas a 9.5, 10 y 10.5: promedio 8; la baja solo se descarta si está arriba
+    for baja, qca in ((10.5, 8000), (9.5, 10000)):
+        s = SondeoCPT(perfil, [(0.5 * i, 4000 if 0.5 * i == baja else 10000, 50) for i in range(1, 31)])
+        assert capacidad_lcpc(s, Pilote(0.5, 10))["qca"] == pytest.approx(qca)
 
 
 def test_resistencia_lateral_ultima():

@@ -4,7 +4,7 @@ Arena (phi > 0; API, O'Neill y Murchison, 1983), con carga estática:
     p = A pu tanh(k z y / (A pu)),    A = 3 - 0.8 z/D >= 0.9
     pu = min[(C1 z + C2 D) sigma'v, C3 D sigma'v]
 C1, C2 y C3 salen de la cuña de Reese con alfa = phi/2, beta = 45 + phi/2 y
-K0 = 0.4; k [kN/m3] es el módulo inicial, equivalente a nh.
+K0 = 0.4, iguales a los de FHWA GEC 9, apéndice A; k [kN/m3] es el módulo inicial, equivalente a nh.
 
 Arcilla (phi = 0; Matlock, 1970), con carga estática:
     p = 0.5 pu (y/y50)^(1/3) <= pu,   y50 = 2.5 eps50 D

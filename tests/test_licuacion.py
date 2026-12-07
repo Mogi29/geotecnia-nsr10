@@ -90,6 +90,7 @@ def test_factor_kc_y_crr_cpt():
     from geotecnia_nsr10.licuacion import crr_75_cpt, factor_kc
     # Kc(2.0) = -0.403*16 + 5.581*8 - 21.63*4 + 33.75*2 - 17.88 = 1.300
     assert factor_kc(1.5) == 1.0
+    assert factor_kc(2.0, Fr=0.4) == 1.0  # arena limpia muy suelta
     assert factor_kc(2.0) == pytest.approx(1.300, abs=1e-3)
     # CRR7.5: Qtn,cs = 100 -> 93 * 0.1^3 + 0.08 = 0.173; Qtn,cs = 40 -> 0.833 * 0.04 + 0.05 = 0.08332
     assert crr_75_cpt(100) == pytest.approx(0.173)
@@ -164,3 +165,51 @@ def test_asentamiento_y_corrimiento():
     for malo in ({"pendiente": 5}, {"cara_libre": (10, 5)}):
         with pytest.raises(ValueError):
             deformaciones_licuacion(r, 2.0, **malo)
+
+
+def sondeo_apendice_a():
+    """Idriss y Boulanger (2008), apéndices A y C (profundidades en pies, cada 2.5)."""
+    z = [1.067 + 0.762 * i for i in range(14)] + [12.497]
+    N = [4, 5, 4, 6, 8, 9, 21, 18, 26, 20, 0, 20, 11, 8, 4]
+    arena, arcilla = {"gamma": 19, "gamma_sat": 20, "phi": 30}, {"gamma": 19, "gamma_sat": 20, "c": 30}
+    perfil = PerfilSuelo([Estrato(8.3, **arena), Estrato(0.75, **arcilla), Estrato(2.7, **arena),
+                          Estrato(5, **arcilla)], nivel_freatico=1.8)
+    s = SondeoSPT(perfil, list(zip(z, N)), eficiencia=75, altura_barras=1.5)
+    FC = [0, 2, 2, 1, 1, 1, 1, 1, 1, 1, 0, 10, 14, 21, 0]
+    # el libro escribe M = 6.9, pero su MSF = 1.16 sale de 6.93 (con 6.9 es 1.17)
+    return evaluar_licuacion(s, 0.28, 6.93, FC, metodo="idriss")
+
+
+def test_idriss_boulanger_apendices_a_y_c():
+    r = sondeo_apendice_a()
+    f = {i + 1: x for i, x in enumerate(r.filas)}
+    assert r.MSF == pytest.approx(1.16, abs=0.005)
+    # ensayo: (N1)60cs, CSR, CRR7.5, FS del libro
+    for i, (N, csr_, crr, FS) in {3: (7.05, 0.211, 0.098, 0.58), 4: (9.37, 0.230, 0.114, 0.61),
+                                  6: (13.29, 0.252, 0.142, 0.69), 8: (23.40, 0.261, 0.257, 1.18),
+                                  10: (24.18, 0.264, 0.272, 1.20), 12: (25.13, 0.264, 0.293, 1.27),
+                                  13: (15.57, 0.262, 0.161, 0.70), 14: (13.52, 0.261, 0.144, 0.63)}.items():
+        assert f[i]["N1_60cs"] == pytest.approx(N, rel=0.01)  # el libro usa pa = 101 kPa
+        assert f[i]["CSR"] == pytest.approx(csr_, abs=0.0015) and f[i]["CRR75"] == pytest.approx(crr, rel=0.015)
+        assert f[i]["FS"] == pytest.approx(FS, abs=0.015)
+    d = deformaciones_licuacion(r, 1.8)["filas"]
+    # desde el ensayo 3; el libro toma el 2 con todo su espesor aunque parte está sobre el nivel freático
+    d = [x for x in d if x["z"] > 2]
+    assert [x["gamma_max"] for x in d[:4]] == pytest.approx([0.5, 0.5, 0.406, 0.331], abs=0.003)
+    assert sum(x["gamma_max"] * x["dz"] for x in d) == pytest.approx(2.321 - 0.381, rel=0.005)
+    assert sum(x["asentamiento"] for x in d) == pytest.approx(0.214 - 0.031, abs=0.001)
+
+
+def test_msf_de_la_tabla_3_de_youd():
+    for Mw, MSF in {5.5: 2.20, 6.0: 1.76, 6.5: 1.44, 7.0: 1.19, 8.0: 0.84, 8.5: 0.72}.items():
+        assert factor_magnitud(Mw) == pytest.approx(MSF, rel=0.01)
+
+
+def test_cn_del_cpt_limitado_para_licuacion():
+    from geotecnia_nsr10.ensayos import SondeoCPT
+    from geotecnia_nsr10.licuacion import evaluar_licuacion_cpt
+
+    perfil = PerfilSuelo([Estrato(10, 18, gamma_sat=19, phi=32)], nivel_freatico=0.5)
+    f = evaluar_licuacion_cpt(SondeoCPT(perfil, [(1.0, 3000, 12)]), 0.25).filas[0]
+    # sigma_v = 9 + 9.5 = 18.5; Fr = 0.40 %: Kc = 1; Qtn,cs = 1.7 (3000 - 18.5) / 100
+    assert f["Kc"] == 1 and f["Qtn"] > f["Qtn_cs"] == pytest.approx(50.69, abs=0.01)
