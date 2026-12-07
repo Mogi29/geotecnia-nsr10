@@ -123,7 +123,7 @@ las eficiencias de la Tabla 11.17 calculadas a mano.
 
 #### Método de resortes
 
-El cuadro **Método de resortes** analiza el dado rígido en el plano x-z con los
+El cuadro **Método de resortes** analiza el dado rígido, por separado en x y en y, con los
 pilotes como vigas sobre resortes de Winkler ($k = n_h z$) y un resorte axial
 $k_v = Q/s_e$, con el asentamiento elástico del pilote bajo su carga de
 servicio. De la viga se obtiene la rigidez de la cabeza para el desplazamiento
@@ -133,6 +133,22 @@ pilotes y sus momentos en la cabeza toman parte del momento del dado; con la
 unión **articulada**, sin carga horizontal, el reparto axial es el del dado
 rígido. Para cada pilote se dan N, H y M en la cabeza y el momento máximo a lo
 largo del fuste.
+
+En el diseño del pilote se combinan los momentos de las dos direcciones, aunque no estén a la
+misma profundidad: $\sqrt{M_x^2 + M_y^2}$ en la sección circular y $M_x + M_y$ en la cuadrada. El
+cortante se combina igual.
+
+**Curvas p-y con efecto de grupo.** En vez de $k = n_h z$ se pueden usar las curvas p-y de cada
+estrato (ver la ayuda de carga lateral). Las filas de atrás empujan un suelo que ya movió la de
+adelante, y por eso la reacción de cada fila se multiplica por $P_m$ (FHWA GEC 9 y AASHTO):
+
+| Separación en la dirección de la carga | Fila delantera | Segunda | Tercera y siguientes |
+|---|---|---|---|
+| 3D | 0.8 | 0.4 | 0.3 |
+| 5D o más | 1.0 | 0.85 | 0.7 |
+
+Entre los dos se interpola, y por debajo de 3D se prolonga la recta (extrapolación propia, con
+un mínimo de 0.1). La fila delantera toma más fuerza y más momento que las otras.
 
 Referencia: Das, *Principles of Foundation Engineering*, edición SI,
 capítulo 11 (pilotes).

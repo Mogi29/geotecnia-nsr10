@@ -11,9 +11,10 @@ Comprobaciones con soluciones cerradas:
 
 import pytest
 
-from geotecnia_nsr10.pilotes import Pilote
+from geotecnia_nsr10.pilotes import Pilote, grupo_py, multiplicador_p
 from geotecnia_nsr10.pilotes.lateral import analisis_lateral
 from geotecnia_nsr10.pilotes.resortes import grupo_resortes, rigidez_cabeza
+from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
 
 PILOTE = Pilote(0.6, 15)
 NH = 8000.0
@@ -69,3 +70,36 @@ def test_errores():
         grupo_resortes(PILOTE, [-1, 1], kv=0, V=100, nh=NH)
     with pytest.raises(ValueError):
         rigidez_cabeza(PILOTE, nh=NH, union="soldada")
+
+
+def test_multiplicadores_de_grupo():
+    # GEC 9 y AASHTO: 3D y 5D; a 4D, el promedio
+    assert [multiplicador_p(i, 3) for i in (1, 2, 3, 4)] == pytest.approx([0.8, 0.4, 0.3, 0.3])
+    assert [multiplicador_p(i, 8) for i in (1, 2, 3)] == pytest.approx([1.0, 0.85, 0.7])
+    assert multiplicador_p(2, 4) == pytest.approx(0.625)
+
+
+def test_grupo_con_curvas_py():
+    perfil = PerfilSuelo([Estrato(30, 18, phi=32)])
+    # separados 5D con carga pequeña: Pm = 1 y 0.85, casi igual al modelo lineal
+    xs = [-1.5, 1.5]
+    chica = grupo_py(PILOTE, perfil, xs, 1e12, 100, 2, k=6000)
+    assert [p["Pm"] for p in chica.pilotes] == pytest.approx([0.85, 1.0])
+    # con kv muy grande cada pilote es empotrado: su k es Pm p/y, y las dos cabezas se mueven lo mismo
+    for p in chica.pilotes:
+        solo = analisis_lateral(PILOTE, p["H"], nh=p["Pm"] * 6000, cabeza="empotrada")
+        assert solo.y_cabeza == pytest.approx(chica.u, rel=0.01)
+    # con carga grande: equilibrio, la fila delantera toma más y se mueve más que con k lineal
+    xs = [-1.8, 0.0, 1.8] * 3
+    r = grupo_py(PILOTE, perfil, xs, 150e3, 4000, 1500, 200, k=6000)
+    assert sum(p["H"] for p in r.pilotes) == pytest.approx(1500, rel=1e-6)
+    assert r.pilotes[2]["H"] > r.pilotes[1]["H"] > r.pilotes[0]["H"]
+    assert r.u > grupo_resortes(PILOTE, xs, 150e3, 4000, 1500, 200, nh=6000).u
+    # la fuerza en sentido contrario da lo mismo, reflejado
+    inv = grupo_py(PILOTE, perfil, xs, 150e3, 4000, -1500, -200, k=6000)
+    assert inv.pilotes[0]["H"] == pytest.approx(-r.pilotes[2]["H"], rel=1e-6)
+
+
+def test_una_fila_articulada_no_es_estable():
+    with pytest.raises(ValueError, match="estable"):
+        grupo_resortes(PILOTE, [0.0, 0.0], kv=1e5, V=100, H=10, nh=NH, union="articulada")

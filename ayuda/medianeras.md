@@ -48,7 +48,7 @@ acepta que parte de la base se despegue. Si se permite la planta **trapezoidal**
 (Configuración), los anchos en los dos bordes se escogen para que el centroide quede en la
 resultante, a una distancia $x'$ del borde de la columna 1:
 
-$$B_1 + B_2 = rac{2A}{L}, \qquad x' = rac{L}{3}\,rac{B_1 + 2B_2}{B_1 + B_2}, \qquad rac{L}{3} < x' < rac{L}{2}$$
+$$B_1 + B_2 = \frac{2A}{L}, \qquad x' = \frac{L}{3}\,\frac{B_1 + 2B_2}{B_1 + B_2}, \qquad \frac{L}{3} < x' < \frac{L}{2}$$
 
 El acero a lo largo va con la misma separación en toda la zapata, la que pide la sección
 más exigida, y las barras de los lados se cortan en el borde inclinado.

@@ -133,9 +133,11 @@ OPCIONES = [
     ("pantallas", "memoria", {"anclada": True}),
     ("licuacion", "deformaciones", {"metodo": "idriss", "pendiente": 1.0, "cara_H": 3.0, "cara_L": 30.0}),
     ("pilotes", "capacidad", {"T": 100.0, "cpt": CPT}),
-    ("pilotes", "lateral", {"modelo_k": "py"}),
+    ("pilotes", "lateral", {"modelo_k": "py", "ciclica": True}),
     ("pilotes", "memoria", {"modelo_k": "py", "T": 100.0, "cpt": CPT}),
     ("grupo_pilotes", "diseno_pilote", {"H_res": 400.0, "E_sis": 50.0}),
+    ("grupo_pilotes", "resortes", {"H_res": 0.0, "Hy_res": 100.0, "MxD": 50.0, "suelo_res": "py", "ciclica_res": True}),
+    ("grupo_pilotes", "memoria", {"Hy_res": 60.0, "seccion": "cuadrada"}),
     ("licuacion", "memoria", {"metodo": "idriss"}),
 ]
 

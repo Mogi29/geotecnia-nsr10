@@ -422,3 +422,22 @@ def test_curvas_py():
     assert sum((a + b) / 2 * (z[1] - z[0]) for a, b in zip(p, p[1:])) == pytest.approx(400, rel=0.01)
     with pytest.raises(ValueError, match="diámetro|converge"):
         analisis_py(Pilote(0.6, 3), perfil, 2000, k=6000)
+
+
+def test_curvas_py_ciclicas():
+    # z = 2 m, D = 0.5, cu = 50: pu = 143 kN/m, z/zr = (36/50 + 2)/6 = 0.4533, y50 = 12.5 mm
+    perfil, y50 = PerfilSuelo([Estrato(20, 18, c=50)]), 0.0125
+
+    def p(t, z=2):
+        return reaccion(perfil, 0.5, z, t * y50, 1, 0.01, ciclica=True)
+    assert p(1) == pytest.approx(143 / 2)  # igual a la estática
+    assert p(3) == pytest.approx(0.72 * 143, rel=2e-3)
+    assert p(9) == pytest.approx(0.72 * 143 * (1 + 0.4533) / 2, rel=1e-3)
+    assert p(15) == p(40) == pytest.approx(0.72 * 143 * 0.4533, rel=1e-3)
+    assert p(40, z=15) == pytest.approx(0.72 * 225)  # bajo zr no baja
+    # arena: A = 0.9 desde la superficie; con y grande p = A pu
+    arena = PerfilSuelo([Estrato(20, 18, phi=30)])
+    assert reaccion(arena, 0.5, 1, 1, 10000, 0.01, ciclica=True) == pytest.approx(0.9 * pu_arena(1, 0.5, 30, 18))
+    assert reaccion(arena, 0.5, 1, 1, 10000, 0.01) == pytest.approx(1.4 * pu_arena(1, 0.5, 30, 18))
+    pil = Pilote(0.5, 12)
+    assert analisis_py(pil, arena, 150, ciclica=True).y_cabeza > analisis_py(pil, arena, 150).y_cabeza

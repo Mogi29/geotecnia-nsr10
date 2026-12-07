@@ -27,7 +27,7 @@ y con $\phi = 0$, $F_{cd} = 1 + 0.4\,k$.
 Para una resultante inclinada $\psi$ grados respecto a la vertical (base de los
 muros de contención):
 
-$$F_{ci} = F_{qi} = \left(1 - \frac{\psi}{90}\right)^2 \qquad F_{\gamma i} = \left(1 - \frac{\psi}{\phi}\right)^2 \;(\text{cero si } \psi \ge \phi)$$
+$$F_{ci} = F_{qi} = \left(1 - \frac{\psi}{90}\r\right)^2 \qquad F_{\gamma i} = \left(1 - \frac{\psi}{\phi}\right)^2 \;(\text{cero si } \psi \ge \phi)$$
 
 En los muros la base es una cimentación corrida (factores de forma iguales a
 1) y se usa el ancho efectivo $B' = B - 2e$.
@@ -61,7 +61,7 @@ tiene $c$ ni $\phi$ no se puede revisar, y la aplicación lo advierte.
 
 Si el estrato firme está a una distancia H menor que B bajo la base, la capacidad aumenta:
 
-$$q_u = q_t + (q_b - q_t)\left(1 - rac{H}{B}ight)^2 \ge q_t$$
+$$q_u = q_t + (q_b - q_t)\left(1 - \frac{H}{B}\right)^2 \ge q_t$$
 
 $q_b$ es la capacidad de la misma zapata apoyada en el suelo firme. En arena densa la
 superficie de falla llega hasta 2B y el aumento sería mayor; se usa B, que es conservador.

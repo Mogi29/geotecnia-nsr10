@@ -62,8 +62,8 @@ plastifica y los desplazamientos reales son mayores. Para eso están las curvas 
 
 #### Curvas p-y
 
-La reacción $p$ deja de crecer al llegar a la resistencia última $p_u$ del suelo. Se usan
-las de carga estática, según cada estrato del perfil:
+La reacción $p$ deja de crecer al llegar a la resistencia última $p_u$ del suelo. Depende
+de cada estrato del perfil:
 
 - Arena (API): $p = A\,p_u\tanh\dfrac{k\,z\,y}{A\,p_u}$, con $A = 3 - 0.8z/D \ge 0.9$ y $p_u$ la menor
   entre la cuña superficial $(C_1z + C_2D)\sigma'_v$ y el flujo alrededor del pilote
@@ -72,7 +72,15 @@ las de carga estática, según cada estrato del perfil:
   $p_u = (3 + \sigma'_v/c_u + 0.5z/D)\,c_uD \le 9c_uD$.
 
 El pilote se resuelve varias veces con la rigidez secante $p/y$ hasta que el
-desplazamiento no cambia. No incluye carga cíclica ni el efecto de grupo.
+desplazamiento no cambia.
+
+Con **carga cíclica** (viento, oleaje, sismo) el suelo pierde resistencia cerca de la superficie:
+
+- Arena: $A = 0.9$ en toda la profundidad.
+- Arcilla: $p \le 0.72p_u$. Con $y > 3y_{50}$, por encima de la profundidad $z_r$ donde $p_u$ llega a
+  $9c_uD$, baja en línea recta hasta $0.72\,p_u\,z/z_r$ con $y = 15y_{50}$, y ahí se queda.
+
+El efecto de grupo está en la página de grupos de pilotes, en el método de resortes.
 
 #### Validación
 

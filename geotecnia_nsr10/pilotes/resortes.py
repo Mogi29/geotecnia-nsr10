@@ -33,14 +33,15 @@ from .lateral import analisis_lateral
 
 
 def rigidez_cabeza(pilote: Pilote, nh: Optional[float] = None, kh: Optional[float] = None,
-                   k: Optional[Callable[[float], float]] = None, union: str = "empotrada") -> list[list[float]]:
+                   k: Optional[Callable[[float], float]] = None, union: str = "empotrada",
+                   n_elementos: Optional[int] = None) -> list[list[float]]:
     """Rigidez 2 x 2 de la cabeza para (y, phi) [kN/m, kN, kN·m/rad]."""
     if union not in ("empotrada", "articulada"):
         raise ValueError("La unión con el dado debe ser 'empotrada' o 'articulada'")
-    rH = analisis_lateral(pilote, 1.0, 0.0, nh=nh, kh=kh, k=k)
+    rH = analisis_lateral(pilote, 1.0, 0.0, nh=nh, kh=kh, k=k, n_elementos=n_elementos)
     if union == "articulada":
         return [[1 / rH.y_cabeza, 0.0], [0.0, 0.0]]
-    rM = analisis_lateral(pilote, 0.0, 1.0, nh=nh, kh=kh, k=k)
+    rM = analisis_lateral(pilote, 0.0, 1.0, nh=nh, kh=kh, k=k, n_elementos=n_elementos)
     c11, c12 = rH.y_cabeza, rM.y_cabeza
     c21, c22 = -rH.theta_cabeza, -rM.theta_cabeza
     det = c11 * c22 - c12 * c21
@@ -71,11 +72,11 @@ class ResultadoResortes:
     u: float
     w: float
     omega: float
-    pilotes: list[dict]  # x, N, H, M (cabeza), M_max y su profundidad
+    pilotes: list[dict]  # x, N, H, M (cabeza), M_max y su profundidad, y (desplazamientos)
     union: str
 
     def resumen(self) -> str:
-        l = ["GRUPO DE PILOTES: MÉTODO DE RESORTES (dado rígido, plano x-z)",
+        l = ["GRUPO DE PILOTES: MÉTODO DE RESORTES (dado rígido)",
              f"Unión pilote-dado: {self.union}",
              f"Desplazamiento horizontal del dado u = {self.u * 1000:.2f} mm",
              f"Asentamiento del dado en el centro w = {self.w * 1000:.2f} mm",
@@ -89,17 +90,23 @@ class ResultadoResortes:
 
 def grupo_resortes(pilote: Pilote, xs: list[float], kv: float, V: float, H: float = 0.0, M: float = 0.0,
                    nh: Optional[float] = None, kh: Optional[float] = None,
-                   k: Optional[Callable[[float], float]] = None, union: str = "empotrada") -> ResultadoResortes:
+                   k: Callable[[float], float] | list[Callable[[float], float]] | None = None,
+                   union: str = "empotrada", n_elementos: Optional[int] = None) -> ResultadoResortes:
     """Dado rígido sobre pilotes iguales en las abscisas xs [m], medidas desde
     el punto donde actúan V, H y M. kv: rigidez axial de cada pilote [kN/m]
-    (por ejemplo Q / asentamiento del pilote con esa Q)."""
+    (por ejemplo Q / asentamiento del pilote con esa Q). k puede ser una lista,
+    con la rigidez del suelo de cada pilote."""
     if len(xs) < 2:
         raise ValueError("El grupo necesita al menos dos pilotes")
     if kv <= 0:
         raise ValueError("La rigidez axial kv debe ser mayor que cero")
-    Kl = rigidez_cabeza(pilote, nh, kh, k, union)
+    if union == "articulada" and max(xs) - min(xs) < 1e-9:
+        raise ValueError("Con una sola fila de pilotes articulados en la dirección de la carga el dado no es estable")
+    ks = k if isinstance(k, list) else [k] * len(xs)
+    rigideces = {ki: rigidez_cabeza(pilote, nh, kh, ki, union, n_elementos) for ki in dict.fromkeys(ks)}
     K = [[0.0] * 3 for _ in range(3)]  # orden (u, w, omega)
-    for x in xs:
+    for x, ki in zip(xs, ks):
+        Kl = rigideces[ki]
         K[0][0] += Kl[0][0]
         K[0][2] += Kl[0][1]
         K[2][0] += Kl[1][0]
@@ -108,11 +115,14 @@ def grupo_resortes(pilote: Pilote, xs: list[float], kv: float, V: float, H: floa
         K[1][2] += kv * x
         K[2][1] += kv * x
     u, w, om = _resolver_3x3(K, [H, V, M])
-    pilotes = []
-    for x in xs:
+    pilotes, vigas = [], {}
+    for x, ki in zip(xs, ks):
+        Kl = rigideces[ki]
         Hi = Kl[0][0] * u + Kl[0][1] * om
         Mi = Kl[1][0] * u + Kl[1][1] * om
-        viga = analisis_lateral(pilote, Hi, Mi, nh=nh, kh=kh, k=k)
+        if ki not in vigas:  # el dado es rígido: u y omega son iguales para todos
+            vigas[ki] = analisis_lateral(pilote, Hi, Mi, nh=nh, kh=kh, k=ki, n_elementos=n_elementos)
+        viga = vigas[ki]
         Mmax, zM = max(zip(viga.momento, viga.z), key=lambda t: abs(t[0]))
-        pilotes.append({"x": x, "N": kv * (w + om * x), "H": Hi, "M": Mi, "M_max": Mmax, "z_M_max": zM})
+        pilotes.append({"x": x, "N": kv * (w + om * x), "H": Hi, "M": Mi, "M_max": Mmax, "z_M_max": zM, "y": viga.y})
     return ResultadoResortes(u, w, om, pilotes, union)

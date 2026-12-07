@@ -17,7 +17,7 @@ from geotecnia_nsr10.estructural.columna import texto_transferencia
 from geotecnia_nsr10.pilotes import (CONDICIONES, CONSTRUCCION, DISIPACION, EFICIENCIAS, SECCIONES, TIPOS,
                                      GrupoPilotes, Pilote, asentamiento_grupo_cpt, asentamiento_grupo_meyerhof,
                                      asentamiento_grupo_vesic, asentamiento_pilote, capacidad_grupo,
-                                     cargas_por_pilote, consolidacion_grupo, disenar_dado, disenar_pilote,
+                                     cargas_por_pilote, consolidacion_grupo, disenar_dado, disenar_pilote, grupo_py,
                                      repartir_carga, resumen_puntal_tensor, revisar_puntal_tensor)
 from geotecnia_nsr10.pilotes.resortes import grupo_resortes
 from geotecnia_nsr10.suelo import PerfilSuelo
@@ -56,6 +56,8 @@ CUADROS = [
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
 ]
 
+SUELO_RES = {"nh": "Lineal: k = nh z", "py": "Curvas p-y con efecto de grupo"}
+
 f = Flujo("grupo_pilotes", CUADROS, comun={
     "condicion": list(CONDICIONES)[0], "estratos": ESTRATOS_INICIALES, "hay_nf": True, "nf": 2.0,
     "seccion": list(SECCIONES)[0], "D": 0.50, "L": 16.0, "tipo": list(TIPOS)[0], "z_cab": 1.5, "fc_p": 21.0,
@@ -66,7 +68,7 @@ f = Flujo("grupo_pilotes", CUADROS, comun={
     "fc_d": 28.0, "fy": 420.0, "borde": None, "recub": 0.15, "emp": 0.10,
     "disipacion": list(DISIPACION)[1], "construccion": None,
     "N60": 0.0, "qc": 0.0, "subcapas": True, "esp": 0.5, "s_max": 50.0,
-    "H_res": 60.0, "nh_res": 6000.0, "union_res": "empotrada", "factor_H": 1.6,
+    "H_res": 60.0, "Hy_res": 0.0, "suelo_res": "nh", "eps50_res": 0.01, "ciclica_res": False, "nh_res": 6000.0, "union_res": "empotrada", "factor_H": 1.6,
     **DEFECTOS_METODOS_PILOTE, **DEFECTOS_ASENTAMIENTO_PILOTE, **DEFECTOS_FS_PILOTE,
 })
 
@@ -232,13 +234,34 @@ with f.cuadro:
 # Cálculo
 # ---------------------------------------------------------------------------
 def resortes(d, perfil, grupo, r, Q_total):
-    """Método de resortes y asentamiento del pilote que da kv = Q / se."""
+    """Método de resortes en cada dirección con carga, {"x": ..., "y": ...}, y asentamiento
+    del pilote que da kv = Q / se."""
     Q = Q_total / grupo.n
     Qwp, Qws = repartir_carga(Q, r.Qp, r.Qs) if r.Qs > 0 else (Q, 0.0)
     Es = d.Es if d.Es is not None else es_punta(perfil, grupo.pilote)
     se = asentamiento_pilote(grupo.pilote, Qwp, Qws, Es=Es, mu_s=d.mu_s, xi=d.xi).se
-    return grupo_resortes(grupo.pilote, [x for x, _ in grupo.posiciones], Q / se, Q_total, d.H_res, d.MxD + d.MxL,
-                          nh=d.nh_res, union=d.union_res), se
+    xs, ys = zip(*grupo.posiciones)
+    res = {}
+    for eje, pos, H, M in (("x", xs, d.H_res, d.MxD + d.MxL), ("y", ys, d.Hy_res, d.MyD + d.MyL)):
+        if H == 0 and M == 0:
+            continue
+        datos = (grupo.pilote, list(pos), Q / se, Q_total, H, M)
+        if d.suelo_res == "py":
+            res[eje] = grupo_py(datos[0], perfil, *datos[1:], k=d.nh_res, eps50=d.eps50_res, ciclica=d.ciclica_res,
+                                union=d.union_res)
+        else:
+            res[eje] = grupo_resortes(*datos, nh=d.nh_res, union=d.union_res)
+    return res, se
+
+
+def solicitaciones_pilote(res, seccion):
+    """Momento y cortante del pilote más exigido. Las dos direcciones se combinan con la raíz de los cuadrados
+    en la sección circular y con la suma en la cuadrada (conservador)."""
+    def combinar(v):
+        return math.hypot(*v) if seccion == "circular" else sum(v)
+    pilotes = list(zip(*(rr.pilotes for rr in res.values())))
+    return (max(combinar([max(abs(p["M_max"]), abs(p["M"])) for p in ps]) for ps in pilotes),
+            max(combinar([abs(p["H"]) for p in ps]) for ps in pilotes))
 
 
 def calcular() -> SimpleNamespace:
@@ -274,12 +297,11 @@ def calcular() -> SimpleNamespace:
         except ValueError as e:
             dado, error_dado = None, str(e)
         filas = cargas_por_pilote(grupo, cargas, peso_dado=W_dado + W_relleno)
-        Mu = Vu = 0.0
+        Mu, Vu, res = 0.0, 0.0, {}
         try:
-            if d.H_res > 0:
-                rr, _ = resortes(d, perfil, grupo, rg.individual, d.PD + d.PL + W_dado + W_relleno)
-                Mu = d.factor_H * max(max(abs(p["M_max"]), abs(p["M"])) for p in rr.pilotes)
-                Vu = d.factor_H * max(abs(p["H"]) for p in rr.pilotes)
+            if d.H_res > 0 or d.Hy_res > 0:
+                res, _ = resortes(d, perfil, grupo, rg.individual, d.PD + d.PL + W_dado + W_relleno)
+                Mu, Vu = (d.factor_H * v for v in solicitaciones_pilote(res, d.seccion))
             est = disenar_pilote(pilote, filas, E=d.E_sis, fy=d.fy, disipacion=d.disipacion,
                                  construccion=construccion_de(d), Mu=Mu, Vu=Vu)
         except ValueError as e:
@@ -290,7 +312,7 @@ def calcular() -> SimpleNamespace:
 
     servicio = [x["servicio"] for x in filas]
     return SimpleNamespace(d=d, perfil=perfil, pilote=pilote, grupo=grupo, rg=rg, r=rg.individual, cargas=cargas,
-                           columna=columna, dado=dado, est=est, error_dado=error_dado, error_pilote=error_pilote,
+                           columna=columna, dado=dado, est=est, res=res, error_dado=error_dado, error_pilote=error_pilote,
                            filas=filas, W_dado=W_dado, W_relleno=W_relleno, Q_max=max(servicio), Q_min=min(servicio),
                            Q_total=d.PD + d.PL + W_dado + W_relleno)
 
@@ -464,6 +486,11 @@ def lineas_memoria(c, s) -> list[str]:
                        f"; admisible {d.s_max:g} mm -> {'cumple' if s.cumple else 'NO CUMPLE'}"))
     memorias = [rg.resumen(), "\n".join(lineas_cargas), "\n".join(lineas_s)]
     memorias += [c.dado.resumen(), resumen_puntal_tensor(revisar_puntal_tensor(c.dado))] if c.dado else []
+    suelo = ("curvas p-y" + (" de carga cíclica" if d.ciclica_res else "") + f", k = {d.nh_res:g} kN/m3, eps50 = "
+             f"{d.eps50_res:g}" if d.suelo_res == "py" else f"k = nh z, nh = {d.nh_res:g} kN/m3")
+    for eje, rr in c.res.items():
+        H, M = (d.H_res, d.MxD + d.MxL) if eje == "x" else (d.Hy_res, d.MyD + d.MyL)
+        memorias.append(f"DIRECCIÓN {eje.upper()}: H = {H:.1f} kN, M = {M:.1f} kN·m; suelo: {suelo}\n{rr.resumen()}")
     memorias += [c.est.resumen()] if c.est else []
     return memorias
 
@@ -542,14 +569,27 @@ if f.activo in RESULTADOS:
             encabezado("Método de resortes", "grupos_pilotes")
             st.caption("Dado rígido sobre pilotes modelados como vigas sobre resortes de Winkler (lateral) y con un "
                        "resorte axial kv = Q / se, con el asentamiento elástico del pilote bajo su carga de servicio. "
-                       "Análisis en el plano x-z: V = D + L con el dado y el relleno, M = MxD + MxL y la fuerza "
-                       "horizontal H.")
+                       "Cada dirección se analiza aparte, con V = D + L con el dado y el relleno, el momento de "
+                       "servicio y la fuerza horizontal de esa dirección.")
             r1, r2, r3 = st.columns(3)
-            f.widget(r1.number_input, "H_res", "Fuerza horizontal H [kN]", min_value=0.0, step=10.0,
-                     help="Carga horizontal de servicio en la base de la columna, en la dirección x.")
-            f.widget(r2.number_input, "nh_res", "nh [kN/m3]", min_value=100.0, step=500.0,
-                     help="Módulo de reacción horizontal k = nh z (Das, Tabla 11.15).")
-            f.widget(r3.selectbox, "union_res", "Unión pilote-dado", ["empotrada", "articulada"],
+            f.widget(r1.number_input, "H_res", "Fuerza horizontal en x [kN]", min_value=0.0, step=10.0,
+                     help="Carga horizontal de servicio en la base de la columna.")
+            f.widget(r2.number_input, "Hy_res", "Fuerza horizontal en y [kN]", min_value=0.0, step=10.0,
+                     help="Se toma al mismo tiempo que la de x.")
+            py = f.widget(r3.selectbox, "suelo_res", "Reacción lateral del suelo", list(SUELO_RES),
+                          format_func=SUELO_RES.get,
+                          help="Las curvas p-y usan la resistencia de cada estrato y reducen la reacción de cada fila "
+                               "según su posición y la separación.") == "py"
+            f.widget(r3.number_input, "eps50_res", "eps50 de la arcilla", min_value=0.001, max_value=0.05, step=0.005,
+                     format="%.3f", disabled=not py,
+                     help="Deformación a la mitad de la resistencia: 0.02 en arcilla blanda, 0.01 en media y 0.005 "
+                          "en firme.")
+            f.widget(r3.checkbox, "ciclica_res", "Carga cíclica", disabled=not py,
+                     help="Curvas p-y de carga repetida, como el viento o el sismo.")
+            f.widget(r1.number_input, "nh_res", "nh [kN/m3]", min_value=100.0, step=500.0,
+                     help="Módulo de reacción horizontal k = nh z (Das, Tabla 11.15). En las curvas p-y es el módulo "
+                          "inicial de la arena.")
+            f.widget(r2.selectbox, "union_res", "Unión pilote-dado", ["empotrada", "articulada"],
                      help="Empotrada: el dado transmite momento a los pilotes. Articulada: solo fuerzas.")
             f.widget(r1.number_input, "factor_H", "Factor de carga para el diseño del pilote", min_value=1.0,
                      max_value=2.0, step=0.1,
@@ -558,21 +598,30 @@ if f.activo in RESULTADOS:
             d = f.datos()
             Q_pilote = c.Q_total / c.grupo.n
             try:
-                rr, se = resortes(d, c.perfil, c.grupo, r, c.Q_total)
+                res, se = resortes(d, c.perfil, c.grupo, r, c.Q_total)
             except ValueError as e:
                 st.error(str(e))
                 st.stop()
-            m = st.columns(4)
-            m[0].metric("kv por pilote", f"{Q_pilote / se / 1000:,.0f} MN/m", f"se = {se * 1000:.1f} mm",
-                        delta_color="off")
-            m[1].metric("Desplazamiento horizontal", f"{rr.u * 1000:.2f} mm")
-            m[2].metric("Asentamiento del dado", f"{rr.w * 1000:.2f} mm")
-            m[3].metric("Giro del dado", f"{rr.omega * 1000:.3f} mrad")
-            mostrar_tabla([{"x [m]": p["x"], "N [kN]": p["N"], "H [kN]": p["H"], "M cabeza [kN·m]": p["M"],
-                            "M máx [kN·m]": p["M_max"], "z M máx [m]": p["z_M_max"]} for p in rr.pilotes],
-                          {"N [kN]": 1, "H [kN]": 1, "M cabeza [kN·m]": 1, "M máx [kN·m]": 1})
-            st.caption("Los pilotes con la misma x aparecen una vez por cada fila en y y reciben lo mismo. Con la "
-                       "unión empotrada, los momentos en las cabezas toman parte del momento del dado.")
+            if not res:
+                st.info("No hay fuerza horizontal ni momento.")
+                st.stop()
+            for eje, rr in res.items():
+                st.markdown(f"**Dirección {eje}**")
+                m = st.columns(4)
+                m[0].metric("kv por pilote", f"{Q_pilote / se / 1000:,.0f} MN/m", f"se = {se * 1000:.1f} mm",
+                            delta_color="off")
+                m[1].metric("Desplazamiento horizontal", f"{rr.u * 1000:.2f} mm")
+                m[2].metric("Asentamiento del dado", f"{rr.w * 1000:.2f} mm")
+                m[3].metric("Giro del dado", f"{rr.omega * 1000:.3f} mrad")
+                filas = {round(p["x"], 6): p for p in rr.pilotes}.values()
+                mostrar_tabla([{f"{eje} [m]": p["x"], **({"Pm": p["Pm"]} if py else {}), "N [kN]": p["N"],
+                                "H [kN]": p["H"], "M cabeza [kN·m]": p["M"], "M máx [kN·m]": p["M_max"],
+                                "z M máx [m]": p["z_M_max"]} for p in filas],
+                              {"N [kN]": 1, "H [kN]": 1, "M cabeza [kN·m]": 1, "M máx [kN·m]": 1})
+            Mp, Vp = solicitaciones_pilote(res, d.seccion)
+            st.caption(f"Cada renglón es un pilote de esa fila. Pilote más exigido, con las dos direcciones: momento "
+                       f"{Mp:,.1f} kN·m y cortante {Vp:,.1f} kN, sin mayorar. Con la unión empotrada, los momentos en "
+                       "las cabezas toman parte del momento del dado.")
 
         elif f.activo == "asentamiento":
             encabezado("Asentamiento del grupo", "grupos_pilotes")
@@ -732,8 +781,8 @@ if f.activo in RESULTADOS:
                 fig.tight_layout()
                 st.pyplot(fig, width="content")
                 plt.close(fig)
-                st.caption("El momento y el cortante salen del método de resortes con la fuerza horizontal y el factor "
-                           "de carga de ese cuadro (dirección x).")
+                st.caption("El momento y el cortante salen del método de resortes con las fuerzas horizontales y el "
+                           "factor de carga de ese cuadro.")
             for aviso in est.avisos:
                 if aviso.startswith("Hay levantamiento"):
                     st.warning(aviso)

@@ -59,7 +59,7 @@ f = Flujo("pilotes", CUADROS, comun={
     "inercia": 1.23e-4, "E_propio": 200.0,
     "Q": 600.0, "H": 30.0, "M": 0.0, "cabeza": list(CABEZAS)[0],
     "modelo_k": "nh", "suelo_nh": list(NH_DAS)[1], "nh": None, "kh": 20000.0, "N_punta": 0.0, "N_fuste": 0.0,
-    "T": 0.0, "factor_T": 0.75, "eps50": 0.01, "cpt": pd.DataFrame(columns=COLUMNAS_CPT, dtype=float),
+    "T": 0.0, "factor_T": 0.75, "eps50": 0.01, "ciclica": False, "cpt": pd.DataFrame(columns=COLUMNAS_CPT, dtype=float),
     **DEFECTOS_METODOS_PILOTE, **DEFECTOS_ASENTAMIENTO_PILOTE, **DEFECTOS_FS_PILOTE,
 })
 
@@ -101,7 +101,8 @@ def calcular_lateral(d, pilote, perfil):
     if d.H == 0 and (d.M == 0 or d.cabeza == "empotrada"):
         return None
     if d.modelo_k == "py":
-        return analisis_py(pilote, perfil, d.H, d.M, k=nh_de(d), eps50=d.eps50, cabeza=d.cabeza)
+        return analisis_py(pilote, perfil, d.H, d.M, k=nh_de(d), eps50=d.eps50, cabeza=d.cabeza,
+                           ciclica=d.ciclica)
     return analisis_lateral(pilote, d.H, d.M, nh=nh_de(d) if d.modelo_k == "nh" else None,
                             kh=d.kh if d.modelo_k == "kh" else None, cabeza=d.cabeza)
 
@@ -441,6 +442,8 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
                      format="%.3f", disabled=modelo_k != "py",
                      help="Deformación a la mitad de la resistencia: 0.02 en arcilla blanda, 0.01 en media y 0.005 "
                           "en firme.")
+            f.widget(c3.checkbox, "ciclica", "Carga cíclica", disabled=modelo_k != "py",
+                     help="Curvas p-y de carga repetida, como el viento o el sismo.")
             d = f.datos()
             try:
                 lat = calcular_lateral(d, pilote, perfil)

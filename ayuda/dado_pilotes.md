@@ -97,4 +97,6 @@ $$\phi P_{n,max} = 0.75\,\phi\left[0.85\,f'_c\,(A_g - A_{st}) + f_y A_{st}\right
 de resortes, por el factor de carga de ese cuadro, se revisan con la carga axial mayor
 (1.2D + 1.6L o con sismo) y la menor (0.9D − E). El diagrama de interacción sale de la
 compatibilidad de deformaciones, con $\phi$ de 0.65 a 0.90 (C.9.3.2.2); si no alcanza se
-agregan barras. En el cortante, $d = 0.8D$ (C.11.2.3). El momento es solo el de la dirección x.
+agregan barras. En el cortante, $d = 0.8D$ (C.11.2.3). Los momentos
+de x y de y se combinan con la raíz de los cuadrados en la sección circular y con la suma en la
+cuadrada, que es conservador.
