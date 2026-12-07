@@ -2,6 +2,8 @@
 
 [![Pruebas](https://github.com/Mogi29/geotecnia-nsr10/actions/workflows/pruebas.yml/badge.svg)](https://github.com/Mogi29/geotecnia-nsr10/actions/workflows/pruebas.yml)
 
+**[Probar la calculadora en línea](https://geotecnia-nsr10-gc4s5tp7g3a4r5bdxs2trv.streamlit.app/)**, sin instalar nada.
+
 Calculadora en Python para **comprobar cálculos geotécnicos** según la **NSR-10**, con interfaz web en Streamlit. Sirve para contrastar un diseño hecho a mano, en una hoja de cálculo o en otro programa: cada resultado muestra su método y su numeral, y deja una memoria de cálculo. Se organiza por módulos que comparten la misma descripción del suelo: cimentaciones superficiales, asentamientos, empujes, muros, taludes, pilotes y licuación.
 
 Módulos completos:

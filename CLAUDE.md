@@ -308,6 +308,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 71. Vigas de amarre
 72. Plano DXF de la zapata aislada y versión 1.1.0
 73. Plano de la zapata aprobado en AutoCAD
+74. Enlace a la demo en línea
 
 ## Plan acordado (06/12/2026)
 
@@ -322,7 +323,7 @@ Fuera del plan hasta que haga falta de verdad: archivo de proyecto (vuelve si ca
 1. **Muros:** nada pendiente.
 2. **Taludes:** nada pendiente.
 3. **Memorias:** nada pendiente.
-4. **Demo en Streamlit Community Cloud** (share.streamlit.io). El usuario conecta su cuenta.
+4. **Demo:** publicada el 07/12/2026 en https://geotecnia-nsr10-gc4s5tp7g3a4r5bdxs2trv.streamlit.app/ (Streamlit Community Cloud, cuenta del usuario, rama `main`, `app.py`). Cada push a `main` la actualiza. Si cambia la dirección, actualizar el README.
 5. **Licuación y pilotes:** nada pendiente.
 6. **CPT:** nada pendiente.
 7. **Zapatas aisladas:** nada pendiente.
