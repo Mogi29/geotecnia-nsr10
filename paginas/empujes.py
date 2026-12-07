@@ -16,6 +16,7 @@ from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.empujes import (empuje_mononobe_okabe, empuje_rankine, k_reposo, ka_coulomb, ka_rankine,
                                      kae_mononobe_okabe, kp_rankine, presion_lateral)
 from geotecnia_nsr10.suelo import PerfilSuelo
+from unidades_app import metrica
 from utilidades_app import COLORES_ESTRATOS, config_estratos, estratos_desde_tabla, mostrar_tabla
 
 encabezado("Empujes de tierras", "empujes", nivel="title")
@@ -278,9 +279,9 @@ if f.activo == "analisis":
             st.stop()
         H, tipo = f.valor("H"), f.valor("estado")
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Empuje total P [kN/m]", f"{r['P']:.1f}")
-        m2.metric("Del suelo (efectivo) [kN/m]", f"{r['P_suelo']:.1f}")
-        m3.metric("Del agua [kN/m]", f"{r['P_agua']:.1f}")
+        metrica(m1, "Empuje total P [kN/m]", f"{r['P']:.1f}")
+        metrica(m2, "Del suelo (efectivo) [kN/m]", f"{r['P_suelo']:.1f}")
+        metrica(m3, "Del agua [kN/m]", f"{r['P_agua']:.1f}")
         m4.metric("Altura de la resultante [m]", f"{r['y']:.2f}", "sobre la base del muro",
                   delta_color="off", delta_arrow="off")
 

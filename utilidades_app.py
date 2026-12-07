@@ -7,6 +7,7 @@ from geotecnia_nsr10.ensayos import perfil_interpretado
 from geotecnia_nsr10.pilotes import (CONDICIONES, FS_FUSTE_NSR10, FS_PUNTA_NSR10, METODOS_ARCILLA, METODOS_PUNTA,
                                      Pilote)
 from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
+from unidades_app import convertir, convertir_tabla
 
 # Columnas posibles de una tabla de estratos: (nombre en la tabla, atributo de Estrato).
 # Cada página usa solo las que necesita.
@@ -78,9 +79,11 @@ def mostrar_tabla(filas, decimales: dict[str, int] | None = None):
     columna numérica con sus decimales: los de `decimales` o 2.
     `filas` es una lista de diccionarios o un DataFrame."""
     df = filas if isinstance(filas, pd.DataFrame) else pd.DataFrame(filas)
-    decimales = decimales or {}
-    formato = {col: st.column_config.NumberColumn(format=f"%.{decimales.get(col, 2)}f")
-               for col in df.columns if col in decimales or pd.api.types.is_float_dtype(df[col])}
+    decimales = {convertir(c)[0]: n + convertir(c)[2] for c, n in {
+        **{c: 2 for c in df.columns if pd.api.types.is_float_dtype(df[c])}, **(decimales or {})}.items()}
+    df = convertir_tabla(df)[0]
+    formato = {col: st.column_config.NumberColumn(format=f"%.{decimales[col]}f")
+               for col in df.columns if col in decimales}
     st.dataframe(df, hide_index=True, width="stretch", placeholder="—", column_config=formato)
 
 

@@ -97,3 +97,9 @@ perfil y asentamiento máximo agranda la zapata hasta cumplirlo. **Revisar** tom
 zapata dada en el cuadro Cimentación y hace los mismos chequeos sin cambiarla: presiones,
 cortante, punzonamiento, acero dado contra el necesario, separación, anclaje y base de la
 columna.
+
+#### Varias zapatas
+
+El cuadro Varias zapatas diseña una lista de columnas con el mismo suelo, profundidad,
+materiales y configuración. Da el resumen de cada una, el total de acero y de concreto y
+un archivo de Excel con las cargas, las zapatas y el despiece.

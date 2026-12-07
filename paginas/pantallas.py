@@ -8,6 +8,7 @@ from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.pantallas import (Tablestaca, analizar_tablestaca, disenar_tirante, estabilidad_general,
                                        sifonamiento)
+from unidades_app import metrica
 from utilidades_app import mostrar_tabla
 
 encabezado("Pantallas (tablestacas)", "pantallas", nivel="title")
@@ -175,9 +176,9 @@ if f.activo in ("analisis", "verificaciones", "memoria"):
             c1, c2, c3, c4 = st.columns(4)
             c1.metric("D teórica [m]", f"{r.D_teorica:.2f}")
             c2.metric("D de diseño [m]", f"{r.D:.2f}", f"longitud total {r.longitud:.2f} m", delta_color="off")
-            c3.metric("Momento máximo [kN·m/m]", f"{r.M_max:.1f}", f"z = {r.z_M_max:.2f} m", delta_color="off")
+            metrica(c3, "Momento máximo [kN·m/m]", f"{r.M_max:.1f}", f"z = {r.z_M_max:.2f} m", delta_color="off")
             if r.F_ancla is not None:
-                c4.metric("Fuerza en el ancla [kN/m]", f"{r.F_ancla:.1f}")
+                metrica(c4, "Fuerza en el ancla [kN/m]", f"{r.F_ancla:.1f}")
             st.write(f"Ka = {r.Ka:.4f}, Kp de diseño = {r.Kp:.4f}; L3 = {r.L3:.3f} m, L4 = {r.L4:.3f} m; "
                      f"P = {r.P:.2f} kN/m. Módulo de sección requerido: **{r.S_requerido * 1e6:.0f} cm³/m**.")
             st.caption("La NSR-10 no fija un procedimiento para tablestacas; este es el de Das. La "
@@ -202,7 +203,7 @@ if f.activo in ("analisis", "verificaciones", "memoria"):
                     tr = tirante()
                     st.markdown("**Tirante**")
                     c1, c2, c3, c4 = st.columns(4)
-                    c1.metric("Carga T [kN]", f"{tr['T']:.0f}")
+                    metrica(c1, "Carga T [kN]", f"{tr['T']:.0f}")
                     c2.metric("Longitud libre [m]", f"{tr['libre']:.1f}")
                     c3.metric("Bulbo [m]", f"{tr['bulbo']:.1f}")
                     c4.metric("Acero [mm²]", f"{tr['As']:.0f}", "0.60 fpu, 1860 MPa", delta_color="off",

@@ -22,6 +22,7 @@ from geotecnia_nsr10.pilotes import (CONDICIONES, CONSTRUCCION, DISIPACION, EFIC
 from geotecnia_nsr10.pilotes.resortes import grupo_resortes
 from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales
+from unidades_app import metrica
 from utilidades_app import (COLORES_ESTRATOS, COLUMNAS, DEFECTOS_ASENTAMIENTO_PILOTE, DEFECTOS_FS_PILOTE,
                             DEFECTOS_METODOS_PILOTE, config_estratos, entradas_asentamiento_pilote,
                             entradas_factores_seguridad, entradas_metodos_pilote, es_punta, estratos_desde_tabla,
@@ -478,14 +479,14 @@ if f.activo in RESULTADOS:
         if f.activo == "capacidad":
             encabezado("Capacidad del grupo", "grupos_pilotes")
             m = st.columns(5)
-            m[0].metric("Pilote individual, Q adm", f"{r.Q_adm:,.0f} kN",
+            metrica(m[0], "Pilote individual, Q adm", f"{r.Q_adm:,.0f} kN",
                         help=f"Qp/{r.FS_punta:g} + Qs/{r.FS_fuste:g}, con Qp = {r.Qp:,.0f} kN y Qs = {r.Qs:,.0f} kN")
             m[1].metric("Eficiencia", f"{rg.eta:.3f}", help=EFICIENCIAS[d.metodo_ef])
-            m[2].metric("Q adm del grupo", f"{rg.Q_adm_neta:,.0f} kN",
+            metrica(m[2], "Q adm del grupo", f"{rg.Q_adm_neta:,.0f} kN",
                         help=f"Gobierna: {rg.gobierna['criterio']}"
                              + (". Descontada la carga de arrastre n Qn." if rg.Qn > 0 else "."))
-            m[3].metric("Q adm por pilote", f"{rg.Q_adm_pilote:,.0f} kN")
-            m[4].metric("Carga máxima de un pilote", f"{c.Q_max:,.0f} kN",
+            metrica(m[3], "Q adm por pilote", f"{rg.Q_adm_pilote:,.0f} kN")
+            metrica(m[4], "Carga máxima de un pilote", f"{c.Q_max:,.0f} kN",
                         help="D + L con el peso del dado y del relleno, repartida con el dado rígido (H.4.4.1).")
             if c.Q_max <= rg.Q_adm_pilote:
                 st.success(f"Carga máxima {c.Q_max:,.0f} kN <= {rg.Q_adm_pilote:,.0f} kN admisibles por pilote: el "
@@ -640,7 +641,7 @@ if f.activo in RESULTADOS:
             m[0].metric("B (x)", f"{dado.B:.2f} m")
             m[1].metric("L (y)", f"{dado.L:.2f} m")
             m[2].metric("h", f"{dado.h:.2f} m", help=f"d = {dado.d:.3f} m")
-            m[3].metric("Peso propio", f"{dado.peso:,.0f} kN")
+            metrica(m[3], "Peso propio", f"{dado.peso:,.0f} kN")
             m[4].metric("Estado", "Cumple" if dado.cumple else "No cumple")
 
             def fila_cortante(nombre, x):

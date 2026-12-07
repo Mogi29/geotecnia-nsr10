@@ -35,6 +35,8 @@ from typing import Callable
 
 import streamlit as st
 
+from unidades_app import convertir, convertir_tabla, numero, tabla_en_si
+
 
 @dataclass(frozen=True)
 class Cuadro:
@@ -124,9 +126,12 @@ class Flujo:
         al dato `nombre`: toma su valor guardado y guarda el nuevo. No se le
         pasa value ni index: el valor sale de los datos."""
         datos, clave = self._destino(nombre)
-        if clave not in st.session_state:  # el widget no estaba en pantalla: se siembra
-            st.session_state[clave] = datos[nombre]
-        valor = funcion(etiqueta, *args, key=clave, **kwargs)
+        if funcion.__name__ == "number_input":
+            valor = numero(funcion, etiqueta, clave, datos[nombre], kwargs)
+        else:
+            if clave not in st.session_state:  # el widget no estaba en pantalla: se siembra
+                st.session_state[clave] = datos[nombre]
+            valor = funcion(etiqueta, *args, key=clave, **kwargs)
         datos[nombre] = valor
         return valor
 
@@ -136,11 +141,14 @@ class Flujo:
         base) y guarda sus cambios; al volver al cuadro, la base es el último
         DataFrame guardado."""
         datos, clave = self._destino(nombre)
+        columnas = list(datos[nombre].columns)
+        if convertir("[kN]")[1] != 1.0:
+            clave += "_tonf"
         base = f"{clave}__base"
         if clave not in st.session_state:
             st.session_state[base] = datos[nombre]
-        df = st.data_editor(st.session_state[base], key=clave, **kwargs)
-        datos[nombre] = df
+        df, kwargs["column_config"] = convertir_tabla(st.session_state[base], kwargs.get("column_config"))
+        datos[nombre] = df = tabla_en_si(st.data_editor(df, key=clave, **kwargs), columnas)
         return df
 
     # --- panel de cuadros -------------------------------------------------------
@@ -207,6 +215,8 @@ class Flujo:
         """Cuadro Memoria de cálculo: el texto en pantalla y los botones para
         descargarlo en texto plano, PDF y Word, con los datos del cuadro Proyecto."""
         st.code(texto, language=None)
+        if convertir("[kN]")[1] != 1.0:
+            st.caption("La memoria va en kN, kPa y MPa.")
         c = self.comun
         nombre = f"memoria_{self.pagina}"
         with st.container(horizontal=True):

@@ -17,6 +17,7 @@ from geotecnia_nsr10.pilotes import (CABEZAS, CONDICIONES, MATERIALES, METODOS_A
                                      capacidad_lcpc, capacidad_pilote, capacidad_traccion, friccion_spt, k_lateral, punta_spt, repartir_carga)
 from geotecnia_nsr10.ensayos import SondeoCPT
 from geotecnia_nsr10.suelo import PerfilSuelo
+from unidades_app import metrica
 from utilidades_app import (COLORES_ESTRATOS, DEFECTOS_ASENTAMIENTO_PILOTE, DEFECTOS_FS_PILOTE,
                             DEFECTOS_METODOS_PILOTE, config_estratos, dibujar_estratos, entradas_asentamiento_pilote,
                             entradas_factores_seguridad, entradas_metodos_pilote, es_punta, estratos_desde_tabla,
@@ -323,10 +324,10 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
         if f.activo == "capacidad":
             encabezado("Capacidad vertical", "pilotes")
             m = st.columns(5)
-            m[0].metric("Punta Qp", f"{r.Qp:,.0f} kN", help=f"En {r.estrato_punta}, sigma'_v = {r.sigma_punta:.0f} kPa")
-            m[1].metric("Fuste Qs", f"{r.Qs:,.0f} kN")
-            m[2].metric("Última Qu", f"{r.Qu:,.0f} kN")
-            m[3].metric("Admisible", f"{r.Q_adm_neta:,.0f} kN",
+            metrica(m[0], "Punta Qp", f"{r.Qp:,.0f} kN", help=f"En {r.estrato_punta}, sigma'_v = {r.sigma_punta:.0f} kPa")
+            metrica(m[1], "Fuste Qs", f"{r.Qs:,.0f} kN")
+            metrica(m[2], "Última Qu", f"{r.Qu:,.0f} kN")
+            metrica(m[3], "Admisible", f"{r.Q_adm_neta:,.0f} kN",
                         help=f"Qp/{r.FS_punta:g} + Qs/{r.FS_fuste:g}" + (" - Qn" if r.Qn > 0 else ""))
             m[4].metric("FS global equivalente", f"{r.FS_global:.2f}", help="Qu / (Qp/FS punta + Qs/FS fuste)")
             if d.Q <= r.Q_adm_neta:
@@ -454,8 +455,8 @@ if f.activo in ("capacidad", "asentamiento", "lateral", "memoria"):
                 m = st.columns(4)
                 m[0].metric("Desplazamiento de la cabeza", f"{lat.y_cabeza * 1000:.2f} mm")
                 m[1].metric("Giro de la cabeza", f"{lat.theta_cabeza * 1000:.2f} mrad")
-                m[2].metric("Momento máximo", f"{Mmax:,.1f} kN·m", help=f"a z = {zM:.2f} m")
-                m[3].metric("Cortante máximo", f"{Vmax:,.1f} kN", help=f"a z = {zV:.2f} m")
+                metrica(m[2], "Momento máximo", f"{Mmax:,.1f} kN·m", help=f"a z = {zM:.2f} m")
+                metrica(m[3], "Cortante máximo", f"{Vmax:,.1f} kN", help=f"a z = {zV:.2f} m")
                 if lat.modelo == "nh":
                     st.caption(f"Longitud característica T = (EI/nh)^(1/5) = {lat.T:.2f} m: pilote {lat.clasificacion}.")
                 elif lat.modelo == "kh":

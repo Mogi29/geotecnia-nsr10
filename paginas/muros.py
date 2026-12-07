@@ -21,6 +21,7 @@ from geotecnia_nsr10.muros import (LIMITES_NSR10, MaterialesMuro, MuroGravedad, 
                                    verificar_muro)
 from geotecnia_nsr10.muros.estabilidad import plano_empuje
 from geotecnia_nsr10.suelo.perfil import GAMMA_W
+from unidades_app import metrica
 from utilidades_app import mostrar_tabla
 
 encabezado("Muros de contención", "muros", nivel="title")
@@ -460,9 +461,9 @@ if f.activo in RESULTADOS:
                     m1, m2, m3, m4 = st.columns(4)
                     m1.metric("FS capacidad portante", f"{res.FS_portante:.2f}",
                               f"mínimo {limites[cond]['portante']:.2f}", delta_color="off", delta_arrow="off")
-                    m2.metric("qu [kPa]", f"{cap['qu']:.0f}")
-                    m3.metric("Presión en la puntera [kPa]", f"{res.q_puntera:.1f}")
-                    m4.metric("Presión en el talón [kPa]", f"{res.q_talon:.1f}")
+                    metrica(m2, "qu [kPa]", f"{cap['qu']:.0f}")
+                    metrica(m3, "Presión en la puntera [kPa]", f"{res.q_puntera:.1f}")
+                    metrica(m4, "Presión en el talón [kPa]", f"{res.q_talon:.1f}")
                     mostrar_tabla(tabla_chequeos(res, es_portante), {"Valor": 3})
                     st.markdown(f"Ancho efectivo B' = {cap['B_ef']:.2f} m, carga inclinada {cap['psi']:.1f}°; "
                                 f"{res.contacto:.2f} m de {muro.B:.2f} m de la base comprimidos.")

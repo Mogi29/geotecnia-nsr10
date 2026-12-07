@@ -10,6 +10,8 @@ y ayuda_app.py.
 
 import streamlit as st
 
+from unidades_app import selector_unidades
+
 st.set_page_config(page_title="Geotecnia NSR-10", layout="wide")
 
 MODULOS = {
@@ -39,4 +41,6 @@ MODULOS = {
     ],
 }
 
-st.navigation(MODULOS).run()
+pagina = st.navigation(MODULOS)
+selector_unidades()
+pagina.run()

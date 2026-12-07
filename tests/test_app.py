@@ -54,6 +54,49 @@ def test_memoria_en_pdf():
     assert b"atplotlib" not in memoria_pdf("Sin autor", {}, "texto")
 
 
+def test_unidades_tonf():
+    """Los datos guardados siguen en kN y kPa, y lo que se escribe en tonf se convierte."""
+    at = AppTest.from_file(str(PAGINAS / "zapatas.py"), default_timeout=120)
+    at.session_state["unidades"] = "tonf y kgf/cm²"
+    at = at.run()
+    at = next(b for b in at.button if b.key == "zapatas_cuadro_cargas").click().run()
+    comun = at.session_state["_flujo_zapatas"]["comun"]
+    pd_tonf = next(n for n in at.number_input if n.label == "Carga muerta PD [tonf]")
+    assert pd_tonf.value == pytest.approx(600 / 9.80665) and comun["PD"] == 600
+    at = pd_tonf.set_value(50.0).run()
+    assert at.session_state["_flujo_zapatas"]["comun"]["PD"] == pytest.approx(490.3325)
+    at = next(b for b in at.button if b.key == "zapatas_cuadro_varias").click().run()
+    assert not at.exception
+    tabla = at.dataframe[-1].value
+    assert tabla["q_max [kgf/cm²]"][0] == pytest.approx(220 / 98.0665, rel=0.03)
+    varias = at.session_state["_flujo_zapatas"]["comun"]["varias"]
+    assert list(varias["PD [kN]"]) == [600, 450, 300]
+
+
+@pytest.mark.parametrize("pagina", sorted(p.stem for p in PAGINAS.glob("*.py")))
+def test_paginas_en_tonf(pagina):
+    archivo = PAGINAS / f"{pagina}.py"
+    at = AppTest.from_file(str(archivo), default_timeout=120)
+    at.session_state["unidades"] = "tonf y kgf/cm²"
+    at = at.run()
+    for _ in range(2 if pagina == "zapatas" else 1):  # la segunda vuelta abre los cuadros con los datos ya convertidos de ida y vuelta
+        for clave in re.findall(r'Cuadro\("(\w+)"', archivo.read_text(encoding="utf-8")):
+            for b in [b for b in at.button if b.key == f"{pagina}_cuadro_{clave}"]:
+                at = b.click().run()
+                assert not list(at.exception) + list(at.error), clave
+
+
+def test_excel():
+    openpyxl = pytest.importorskip("openpyxl")
+    import io
+
+    from unidades_app import excel
+    libro = openpyxl.load_workbook(io.BytesIO(excel({"Zapatas": pd.DataFrame({"Zapata": ["Z-1"], "B [m]": [2.05]})},
+                                                    "Autor de prueba")))
+    assert libro["Zapatas"]["B2"].value == 2.05
+    assert libro.properties.creator == libro.properties.lastModifiedBy == "Autor de prueba"
+
+
 # (página, cuadro, datos que se cambian): opciones que los valores por defecto no abren
 CPT = pd.DataFrame([(0.5 * i, 1.0 if i < 15 else 12.0, 20.0 if i < 15 else 60.0) for i in range(1, 41)],
                    columns=["z [m]", "qc [MPa]", "fs [kPa]"])
@@ -61,6 +104,7 @@ CPT = pd.DataFrame([(0.5 * i, 1.0 if i < 15 else 12.0, 20.0 if i < 15 else 60.0)
 OPCIONES = [
     ("zapatas", "dimensionamiento", {"tarea": "Revisar"}),
     ("zapatas", "memoria", {"tarea": "Revisar", "h_dada": 0.3}),
+    ("zapatas", "varias", {"modo": "Perfil de suelo con nivel freático"}),
     ("zapatas", "asentamientos", {"modo": "Perfil de suelo con nivel freático", "s_max_mm": 10.0}),
     ("medianeras", "viga", {"tipo": "Combinada"}),
     ("medianeras", "dimensionamiento", {"tipo": "Combinada"}),

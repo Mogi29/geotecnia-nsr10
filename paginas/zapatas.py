@@ -14,6 +14,7 @@ from geotecnia_nsr10.estructural.columna import texto_transferencia
 from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, ParametrosSuelo, disenar_zapata
 from geotecnia_nsr10.superficiales import revisar_zapata
+from unidades_app import boton_excel, convertir_tabla, metrica
 from utilidades_app import (COLORES_ESTRATOS, COLUMNAS, config_estratos, dibujar_estratos, estratos_desde_tabla,
                             mostrar_tabla)
 
@@ -30,6 +31,12 @@ ESTRATOS_INICIALES = pd.DataFrame([
     ["Arena", 9.0, 18.0, 20.0, 0.0, 30.0, 25000.0, None, None, None, None, None],
 ], columns=list(COLUMNAS))
 
+VARIAS = pd.DataFrame([
+    ["Z-1", 0.40, 0.40, 600.0, 300.0, 0.0, 0.0, 0.0, 0.0],
+    ["Z-2", 0.40, 0.40, 450.0, 200.0, 30.0, 15.0, 0.0, 0.0],
+    ["Z-3", 0.30, 0.50, 300.0, 120.0, 0.0, 0.0, 20.0, 10.0],
+], columns=["Zapata", "c1 [m]", "c2 [m]", "PD [kN]", "PL [kN]", "MxD [kN·m]", "MxL [kN·m]", "MyD [kN·m]", "MyL [kN·m]"])
+
 CUADROS = [
     Cuadro("proyecto", "Proyecto", ":material/description:", 0),
     Cuadro("configuracion", "Configuración", ":material/settings:", 0),
@@ -44,6 +51,7 @@ CUADROS = [
     Cuadro("dimensionamiento", "Dimensionamiento", ":material/square_foot:", 4),
     Cuadro("despiece", "Despiece y cantidades", ":material/table_chart:", 4),
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
+    Cuadro("varias", "Varias zapatas", ":material/grid_view:", 6),
 ]
 CONFIGURACION = [
     Opcion("tarea", "Tarea", st.selectbox, {
@@ -76,7 +84,7 @@ f = Flujo("zapatas", CUADROS, comun={
     "q_adm": 250.0, "c": 10.0, "phi": 28.0, "gamma": 18.0, "estratos": ESTRATOS_INICIALES,
     "hay_nf": True, "nf": 2.5,
     "Df": 1.5, "rel": 1.0, "c1": 0.40, "c2": 0.40, "fc": 21.0, "fy": 420.0,
-    "PD": 600.0, "PL": 300.0, "MxD": 0.0, "MxL": 0.0, "MyD": 0.0, "MyL": 0.0,
+    "PD": 600.0, "PL": 300.0, "MxD": 0.0, "MxL": 0.0, "MyD": 0.0, "MyL": 0.0, "varias": VARIAS,
 })
 
 # ---------------------------------------------------------------------------
@@ -175,12 +183,22 @@ with f.cuadro:
                  help="Momento de carga muerta que produce excentricidad en y: ey = My / P.")
         f.widget(c2.number_input, "MyL", "MyL [kN·m]", help="Momento de carga viva en la dirección y.")
 
+    elif f.activo == "varias":
+        encabezado("Varias zapatas", "zapatas")
+        st.caption("Cada fila se diseña con el suelo, la cimentación, los materiales y la configuración de los otros cuadros. "
+                   "Las cargas son de servicio.")
+        f.tabla("varias", num_rows="dynamic", hide_index=True, width="stretch", column_config={
+            "c1 [m]": st.column_config.NumberColumn(min_value=0.15, step=0.05, format="%.2f"),
+            "c2 [m]": st.column_config.NumberColumn(min_value=0.15, step=0.05, format="%.2f"),
+            "PD [kN]": st.column_config.NumberColumn(min_value=0.0, step=10.0),
+            "PL [kN]": st.column_config.NumberColumn(min_value=0.0, step=10.0)})
+
 # ---------------------------------------------------------------------------
 # Cálculo
 # ---------------------------------------------------------------------------
 d = f.datos()
 nf = d.nf if d.hay_nf else None
-perfil = r = error = None
+perfil = r = error = datos = None
 try:
     q_adm = d.q_adm if d.modo == MODO_Q_ADM else None
     suelo = ParametrosSuelo(c=d.c, phi=d.phi, gamma=d.gamma, FS=d.FS) if d.modo == MODO_HOMOGENEO else None
@@ -189,7 +207,7 @@ try:
     datos = dict(
         q_adm=q_adm, suelo=suelo, perfil=perfil, FS=d.FS,
         materiales=Materiales(fc=d.fc, fy=d.fy),
-        opciones=Opciones(ajustar_asentamiento=d.ajustar_s,Df=d.Df, relacion_LB=d.rel,
+        opciones=Opciones(ajustar_asentamiento=d.ajustar_s, Df=d.Df, relacion_LB=d.rel,
                           asentamiento_max=d.s_max_mm / 1000 if d.s_max_mm > 0 else None,
                           contacto_min=d.contacto_pct / 100 if d.contacto_pct < 100 else None),
     )
@@ -276,6 +294,48 @@ def dibujar_esfuerzos(perfil: PerfilSuelo, Df: float, B: float):
     return fig
 
 
+def tabla_despiece(r) -> pd.DataFrame:
+    return pd.DataFrame([{"Marca": x["marca"], "Cantidad": x["cantidad"], "Barra": x["barra"], "Longitud [m]": x["longitud"],
+                          "Forma": x["forma"], "Peso [kg]": x["peso"]} for x in r.despiece])
+
+
+if f.activo == "varias":
+    resumen, despieces = [], []
+    for n, fila in enumerate(d.varias.to_dict("records"), 1):
+        nombre = fila.pop("Zapata")
+        nombre = str(nombre) if pd.notna(nombre) else f"Zapata {n}"
+        c1, c2, *valores = (0.0 if pd.isna(v) else v for v in fila.values())
+        try:
+            if datos is None:  # el perfil de suelo tiene un error
+                raise ValueError(error)
+            if c1 <= 0 or c2 <= 0:
+                raise ValueError("Faltan las dimensiones de la columna")
+            z = disenar_zapata(Cargas(*valores), Columna(c1, c2), **datos)
+        except ValueError as e:
+            resumen.append({"Zapata": nombre, "Estado": str(e)})
+            continue
+        fila = {"Zapata": nombre, "Estado": "Cumple" if z.cumple else "No cumple", "B [m]": z.B, "L [m]": z.L, "h [m]": z.h,
+                "q_max [kPa]": z.planta["q_max"], "q_ef [kPa]": z.planta["q_ef"], "Punzonamiento": z.punzonamiento["relacion"],
+                "Cortante": max(z.cortante_x["relacion"], z.cortante_y["relacion"])}
+        if z.asentamientos:
+            fila["Asentamiento [mm]"] = z.asentamientos["total"] * 1000
+        for eje, rf in (("x", z.refuerzo_x), ("y", z.refuerzo_y)):
+            fila[f"Refuerzo {eje}"] = f"{rf['n']} {rf['barra']} c/{rf['s'] * 100:.0f} cm"
+        resumen.append({**fila, "Acero [kg]": z.cantidades["acero_kg"], "Concreto [m³]": z.cantidades["concreto_m3"]})
+        tabla = tabla_despiece(z)
+        tabla.insert(0, "Zapata", nombre)
+        despieces.append(tabla)
+    with f.cuadro:
+        if resumen:
+            resumen = pd.DataFrame(resumen)
+            mostrar_tabla(resumen, {"q_max [kPa]": 1, "q_ef [kPa]": 1, "Acero [kg]": 1})
+            if despieces:
+                k1, k2 = st.columns(2)
+                k1.metric("Acero total [kg]", f"{resumen['Acero [kg]'].sum():,.1f}")
+                k2.metric("Concreto total [m³]", f"{resumen['Concreto [m³]'].sum():,.2f}")
+                boton_excel({"Cargas": convertir_tabla(d.varias)[0], "Zapatas": convertir_tabla(resumen)[0],
+                             "Despiece": pd.concat(despieces)}, "zapatas.xlsx", d.proyecto_autor, "zapatas_varias_xlsx")
+
 # ---------------------------------------------------------------------------
 # Cuadros de resultados
 # ---------------------------------------------------------------------------
@@ -294,10 +354,10 @@ if f.activo in RESULTADOS:
             else:
                 g = r.geotecnia
                 m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Sobrecarga q [kPa]", f"{g['q']:.1f}")
-                m2.metric("gamma_eq [kN/m³]", f"{g['gamma_eq']:.2f}")
-                m3.metric("q_ult [kPa]", f"{g['qu']:.1f}")
-                m4.metric(f"q_adm [kPa] (FS = {g['FS']:g})", f"{g['q_adm']:.1f}")
+                metrica(m1, "Sobrecarga q [kPa]", f"{g['q']:.1f}")
+                metrica(m2, "gamma_eq [kN/m³]", f"{g['gamma_eq']:.2f}")
+                metrica(m3, "q_ult [kPa]", f"{g['qu']:.1f}")
+                metrica(m4, f"q_adm [kPa] (FS = {g['FS']:g})", f"{g['q_adm']:.1f}")
                 if "caso_nf" in g:
                     st.info(f"Estrato de apoyo: {g['estrato'] or 'sin nombre'}. Nivel freático: {g['caso_nf']}.")
                 for aviso in g.get("avisos", []):
@@ -315,7 +375,7 @@ if f.activo in RESULTADOS:
             else:
                 a = r.asentamientos
                 s1, s2, s3, s4 = st.columns(4)
-                s1.metric("Presión de servicio [kPa]", f"{a['q']:.1f}")
+                metrica(s1, "Presión de servicio [kPa]", f"{a['q']:.1f}")
                 s2.metric("Inmediato [mm]", f"{a['Se'] * 1000:.1f}" if a["Se"] is not None else "-")
                 s3.metric("Consolidación [mm]", f"{a['Sc'] * 1000:.1f}" if a["Sc"] is not None else "-")
                 estado = "" if a["cumple"] is None else (" (cumple)" if a["cumple"] else " (no cumple)")
@@ -374,13 +434,13 @@ if f.activo in RESULTADOS:
 
         elif f.activo == "despiece":
             encabezado("Despiece y cantidades", "zapatas")
-            mostrar_tabla([{"Marca": x["marca"], "Cantidad": x["cantidad"], "Barra": x["barra"],
-                            "Longitud [m]": x["longitud"], "Forma": x["forma"], "Peso [kg]": x["peso"]}
-                           for x in r.despiece], {"Longitud [m]": 2, "Peso [kg]": 1})
+            mostrar_tabla(tabla_despiece(r), {"Peso [kg]": 1})
             k1, k2, k3 = st.columns(3)
             k1.metric("Acero [kg]", f"{r.cantidades['acero_kg']:.1f}")
             k2.metric("Concreto [m³]", f"{r.cantidades['concreto_m3']:.2f}")
             k3.metric("Cuantía [kg/m³]", f"{r.cantidades['cuantia_kg_m3']:.1f}")
+
+            boton_excel({"Despiece": tabla_despiece(r)}, "despiece_zapata.xlsx", d.proyecto_autor, "zapatas_despiece_xlsx")
 
         else:
             encabezado("Memoria de cálculo", "zapatas")

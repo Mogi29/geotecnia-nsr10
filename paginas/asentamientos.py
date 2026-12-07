@@ -12,6 +12,7 @@ from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.asentamientos import (asentamiento_consolidacion, asentamiento_en_el_tiempo,
                                            asentamiento_schmertmann, incremento_2a1, incremento_boussinesq)
 from geotecnia_nsr10.suelo import PerfilSuelo
+from unidades_app import metrica
 from utilidades_app import COLUMNAS, config_estratos, dibujar_estratos, estratos_desde_tabla, mostrar_tabla
 
 encabezado("Asentamientos de cimentaciones superficiales", "asentamientos", nivel="title")
@@ -214,7 +215,7 @@ if f.activo in ("esfuerzos", "asentamiento", "tiempo", "memoria"):
         elif f.activo == "asentamiento":
             encabezado("Asentamiento", "asentamientos")
             c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Presión neta [kPa]", f"{dq:.1f}")
+            metrica(c1, "Presión neta [kPa]", f"{dq:.1f}")
             c2.metric("Inmediato [mm]", f"{s_inm * 1000:.1f}" if Se else "—")
             c3.metric("Consolidación [mm]", f"{s_cons * 1000:.1f}" if cons else "—")
             c4.metric("Total [mm]", f"{s_total * 1000:.1f}")

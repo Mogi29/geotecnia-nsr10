@@ -11,6 +11,11 @@
 | Áreas de acero | mm² (mm²/m en losas y muros) |
 | Asentamientos | mm en pantalla, m en la librería |
 
+Con el selector **Unidades** del menú lateral los datos de entrada, las tablas de
+resultados y las métricas pasan a tonf, tonf·m, tonf/m³ y kgf/cm² (también f'c, fy y E).
+El cálculo es el mismo. Los dibujos, las notas y las memorias siguen en kN, kPa y MPa, con
+la unidad escrita. 1 tonf = 9.80665 kN y 1 kgf/cm² = 98.0665 kPa.
+
 #### Convenciones
 
 - **Profundidad z**: se mide desde la superficie del terreno hacia abajo.
