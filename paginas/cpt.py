@@ -10,7 +10,7 @@ from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.ensayos import SondeoCPT
 from geotecnia_nsr10.ensayos.cpt import IC_FINOS, ZONAS_SBT
-from geotecnia_nsr10.licuacion import evaluar_licuacion_cpt
+from geotecnia_nsr10.licuacion import deformaciones_licuacion, evaluar_licuacion_cpt
 from geotecnia_nsr10.suelo import PerfilSuelo
 from utilidades_app import (config_estratos, dibujar_estratos, estratos_desde_tabla, mostrar_perfil_interpretado,
                             mostrar_tabla)
@@ -237,6 +237,14 @@ if f.activo in ("clasificacion", "parametros", "diseno", "licuacion", "memoria")
                          "mitigación (NSR-10 H.7.4.5 y H.7.4.6).")
             for a in r.avisos:
                 st.warning(a)
+            if calculadas:
+                x = deformaciones_licuacion(r, d.nf)
+                m1, m2 = st.columns(2)
+                m1.metric("Asentamiento por licuación [mm]", f"{x['asentamiento'] * 1000:.0f}",
+                          help="En terreno libre, Idriss y Boulanger (2008).")
+                m2.metric("LDI [m]", f"{x['LDI']:.2f}",
+                          help="Índice de desplazamiento lateral. El corrimiento es (S + 0.2) LDI con una pendiente "
+                               "S en %, o 6 (L/H)^-0.8 LDI frente a una cara libre (Zhang et al., 2004).")
             st.caption("Robertson y Wride (1998) en la versión del NCEER (Youd et al., 2001), con CSR, MSF y "
                        "Ksigma iguales a los del método con el SPT.")
         elif f.activo == "diseno":

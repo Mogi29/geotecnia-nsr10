@@ -51,6 +51,8 @@ OPCIONES = [
     ("muros", "memoria", {"tipo": "gravedad", "hw": 1.0}),
     ("pantallas", "verificaciones", {"anclada": True, "h_agua": 1.0}),
     ("pantallas", "memoria", {"anclada": True}),
+    ("licuacion", "deformaciones", {"metodo": "idriss", "pendiente": 1.0, "cara_H": 3.0, "cara_L": 30.0}),
+    ("licuacion", "memoria", {"metodo": "idriss"}),
 ]
 
 

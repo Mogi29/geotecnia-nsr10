@@ -84,11 +84,34 @@ No se evalúan las lecturas sobre el nivel freático, las de comportamiento fino
 ($I_c > 2.6$) ni las de arena densa ($Q_{tn,cs} \ge 160$). Con $I_c$ entre 2.4
 y 2.6, $K_c$ cambia mucho: conviene confirmar con muestras.
 
+#### Idriss y Boulanger (2008)
+
+Segundo método para el SPT (se escoge en Configuración). La forma es la misma,
+$FS = CRR\,MSF\,K_\sigma/CSR$, con otros factores: $r_d$ depende también de $M_w$, $MSF$ llega
+máximo a 1.8, el exponente de $C_N$ baja con la densidad, la corrección por finos se suma
+a $(N_1)_{60}$ y la arena se considera densa desde $(N_1)_{60cs}$ = 37.5. Comparar los dos
+métodos da una idea de la incertidumbre.
+
+#### Asentamiento y corrimiento lateral
+
+La NSR-10 (H.7.4.5) pide estimarlos si hay suelos licuables. Con la densidad relativa
+$D_r = \sqrt{(N_1)_{60cs}/46}$ y el FS de cada ensayo se calculan la deformación cortante
+máxima y la volumétrica (Idriss y Boulanger, 2008):
+
+$$\gamma_{lim} = 1.859(1.1 - D_r)^3 \qquad F_\alpha = 0.032 + 4.7D_r - 6.0D_r^2$$
+
+$$\gamma_{max} = \min\left(\gamma_{lim},\; 0.035(2 - FS)\frac{1 - F_\alpha}{FS - F_\alpha}\right) \qquad \varepsilon_v = 1.5\,e^{-2.5D_r}\min(0.08, \gamma_{max})$$
+
+El asentamiento es $\sum \varepsilon_v\,\Delta z$ y el índice de desplazamiento lateral es
+$LDI = \sum \gamma_{max}\,\Delta z$. El corrimiento (Zhang et al., 2004) es $(S + 0.2)LDI$ en terreno
+con pendiente S entre 0.2 y 3.5 %, y $6(L/H)^{-0.8}LDI$ a una distancia L de una cara libre
+de altura H.
+
 #### Limitaciones
 
 - Terreno plano: no incluye el factor $K_\alpha$ de un talud.
-- No calcula el asentamiento ni el corrimiento lateral después de la
-  licuación; la NSR-10 (H.7.4.5) pide estimarlos si hay suelos licuables.
+- El asentamiento y el corrimiento son en terreno libre: no incluyen el corte bajo
+  una zapata ni el peso de la estructura.
 - La base de datos del método es escasa por debajo de unos 15 a 20 m.
 
 Referencia: Youd, T. L. et al. (2001), "Liquefaction resistance of soils",

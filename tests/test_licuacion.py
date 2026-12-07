@@ -7,8 +7,9 @@ encabezado de geotecnia_nsr10/licuacion/spt.py.
 import pytest
 
 from geotecnia_nsr10.ensayos import SondeoSPT
-from geotecnia_nsr10.licuacion import (correccion_finos, crr_75, evaluar_licuacion, factor_k_sigma,
-                                       factor_magnitud, factor_rd)
+from geotecnia_nsr10.licuacion import (correccion_finos, crr_75, deformaciones_licuacion, evaluar_licuacion,
+                                       factor_k_sigma, factor_magnitud, factor_rd, idriss)
+from geotecnia_nsr10.licuacion.deformaciones import deformacion
 from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
 
 
@@ -110,3 +111,56 @@ def test_licuacion_cpt_arena_limpia():
     assert arena["FS"] == pytest.approx(crr_75_cpt(arena["Qtn"]) * r.MSF / arena["CSR"])
     assert fina["Ic"] > 2.6 and fina["FS"] is None
     assert "LICÚA" in r.resumen() or "NO HAY" in r.resumen()
+
+
+def test_factores_idriss_boulanger():
+    # Cálculo a mano con las ecuaciones del encabezado de idriss.py:
+    # z = 10 m, Mw = 7.5: a = -0.6817, b = 0.07627 -> rd = exp(-0.1097) = 0.896
+    assert idriss.rd_ib(10, 7.5) == pytest.approx(0.896, abs=1e-3)
+    # N = 15: exponente 1.0638 + 0.0142 - 0.2568 + 0.1216 - 2.8 = -1.8571
+    assert idriss.crr_75_ib(15) == pytest.approx(0.1561, abs=1e-4)
+    assert idriss.crr_75_ib(38) is None
+    assert idriss.msf_ib(7.5) == pytest.approx(1.0, abs=1e-3)
+    # FC = 35 %: exp(1.63 + 0.2771 - 0.2011) = 5.51; con 5 % la corrección es despreciable
+    assert idriss.delta_finos_ib(35) == pytest.approx(5.51, abs=0.01)
+    assert idriss.delta_finos_ib(5) < 0.01
+    # a una atmósfera CN y Ksigma valen 1
+    assert idriss.n1_60cs_ib(12, 101.325, 0)[0] == pytest.approx(12, rel=0.02)
+    assert idriss.k_sigma_ib(101.325, 15) == pytest.approx(1.0, abs=0.01)
+
+
+def test_metodo_idriss_en_el_sondeo():
+    s = SondeoSPT(perfil_arena(), [(6, 12)])
+    y, i = (evaluar_licuacion(s, 0.25, 7.5, [5], metodo=m) for m in ("youd", "idriss"))
+    f = i.filas[0]
+    assert f["FS"] == pytest.approx(f["CRR75"] * i.MSF * f["Ksigma"] / f["CSR"])
+    # los dos métodos dan resultados parecidos con arena limpia y Mw = 7.5
+    assert f["FS"] == pytest.approx(y.filas[0]["FS"], rel=0.15)
+    assert "Idriss y Boulanger" in i.resumen()
+    with pytest.raises(ValueError, match="metodo"):
+        evaluar_licuacion(s, 0.25, 7.5, metodo="otro")
+
+
+def test_deformaciones():
+    # Dr = 0.5, FS = 1.5: gamma_lim = 0.4015, F_alfa = 0.882,
+    # gamma = 0.035 x 0.5 x 0.118 / 0.618 = 0.003341; eps_v = 1.5 exp(-1.25) x 0.003341 = 0.001436
+    assert deformacion(0.5, 1.5) == pytest.approx((0.003341, 0.001436), rel=1e-3)
+    # con FS = 1 la ecuación da gamma = 0.035 para cualquier densidad
+    assert deformacion(0.7, 1.0)[0] == pytest.approx(0.035)
+    assert deformacion(0.5, 2.0) == (0.0, 0.0)
+    assert deformacion(0.5, 0.5)[0] == pytest.approx(0.4015, abs=1e-4)
+
+
+def test_asentamiento_y_corrimiento():
+    r = evaluar_licuacion(SondeoSPT(perfil_arena(), [(1.5, 10), (3, 10), (5, 10), (7, 10)]), 0.35, 7.5)
+    x = deformaciones_licuacion(r, 2.0, pendiente=1.0)
+    # franjas: de 2.25 (mitad entre 1.5 y 3) a 4, de 4 a 6 y de 6 a 8
+    assert [f["dz"] for f in x["filas"]] == pytest.approx([1.75, 2, 2])
+    assert x["asentamiento"] == pytest.approx(sum(f["eps_v"] * f["dz"] for f in x["filas"]))
+    assert 0.1 < x["asentamiento"] < 0.3
+    assert x["LD"] == pytest.approx(1.2 * x["LDI"])
+    # cara libre con L/H = 10: 6 x 10^-0.8 = 0.951
+    assert deformaciones_licuacion(r, 2.0, cara_libre=(40, 4))["LD"] == pytest.approx(0.951 * x["LDI"], rel=1e-3)
+    for malo in ({"pendiente": 5}, {"cara_libre": (10, 5)}):
+        with pytest.raises(ValueError):
+            deformaciones_licuacion(r, 2.0, **malo)

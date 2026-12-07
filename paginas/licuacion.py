@@ -9,7 +9,8 @@ import streamlit as st
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
 from geotecnia_nsr10.ensayos import SondeoSPT
-from geotecnia_nsr10.licuacion import evaluar_licuacion
+from geotecnia_nsr10.licuacion import deformaciones_licuacion, evaluar_licuacion, resumen_deformaciones
+from geotecnia_nsr10.licuacion.spt import METODOS
 from geotecnia_nsr10.suelo import PerfilSuelo
 from utilidades_app import config_estratos, dibujar_estratos, estratos_desde_tabla, mostrar_tabla
 
@@ -37,9 +38,14 @@ CUADROS = [
     Cuadro("golpes", "Registro de golpes", ":material/format_list_numbered:", 3),
     Cuadro("sismo", "Sismo", ":material/earthquake:", 3),
     Cuadro("resultados", "Factor de seguridad", ":material/bar_chart:", 4),
+    Cuadro("deformaciones", "Asentamiento y corrimiento", ":material/vertical_align_bottom:", 4),
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 4),
 ]
 CONFIGURACION = [
+    Opcion("metodo", "Método", st.selectbox, {
+        "format_func": METODOS.get,
+        "help": "Youd et al. (2001) es la versión del NCEER; Idriss y Boulanger (2008) cambia rd, MSF, CN, la "
+                "corrección por finos, CRR y Ksigma."}, (list(METODOS),)),
     Opcion("FS_min", "FS mínimo contra la licuación", st.number_input, {
         "min_value": 1.0, "max_value": 2.0, "step": 0.05,
         "help": "Un ensayo con FS menor que este valor se considera licuable. La NSR-10 no fija el valor; "
@@ -51,7 +57,7 @@ CONFIGURACION = [
 ]
 
 f = Flujo("licuacion", CUADROS, comun={
-    "FS_min": 1.0, "f_k_sigma": 0.7, "Er": 60.0, "eta_B": 1.0, "eta_S": 1.0, "sobre": 1.0,
+    "metodo": "youd", "pendiente": 0.0, "cara_L": 0.0, "cara_H": 0.0, "FS_min": 1.0, "f_k_sigma": 0.7, "Er": 60.0, "eta_B": 1.0, "eta_S": 1.0, "sobre": 1.0,
     "estratos": ESTRATOS_INICIALES, "golpes": GOLPES_INICIALES, "hay_nf": True, "nf": 2.5,
     "amax": 0.25, "Mw": 7.0,
 })
@@ -63,8 +69,7 @@ with f.cuadro:
 
     elif f.activo == "configuracion":
         encabezado("Configuración", "licuacion")
-        f.cuadro_configuracion(CONFIGURACION, "Procedimiento simplificado de Seed e Idriss en la versión del NCEER "
-                                              "(Youd et al., 2001), como permite la NSR-10 H.7.4.5.")
+        f.cuadro_configuracion(CONFIGURACION, "Procedimiento simplificado de Seed e Idriss, como permite la NSR-10 H.7.4.5.")
 
     elif f.activo == "equipo":
         encabezado("Equipo", "spt")
@@ -132,9 +137,19 @@ try:
         raise ValueError("Hay ensayos por debajo del perfil de suelo: alargue el último estrato.")
     sondeo = SondeoSPT(perfil, [(z, n) for z, n, _ in filas_golpes], eficiencia=d.Er, eta_B=d.eta_B,
                        eta_S=d.eta_S, altura_barras=d.sobre)
-    r = evaluar_licuacion(sondeo, d.amax, d.Mw, [fc for _, _, fc in filas_golpes], d.f_k_sigma, d.FS_min)
+    r = evaluar_licuacion(sondeo, d.amax, d.Mw, [fc for _, _, fc in filas_golpes], d.f_k_sigma, d.FS_min, d.metodo)
 except ValueError as e:
     error = str(e)
+
+
+
+def deformaciones() -> dict | None:
+    """Asentamiento y corrimiento lateral (None sin nivel freático)."""
+    x = f.datos()
+    if nf is None:
+        return None
+    return deformaciones_licuacion(r, nf, x.pendiente or None, (x.cara_L, x.cara_H) if x.cara_H > 0 else None)
+
 
 # ---------------------------------------------------------------------------
 # Dibujo: perforación y factor de seguridad con la profundidad
@@ -173,7 +188,7 @@ with f.dibujo:
 # ---------------------------------------------------------------------------
 # Cuadros de resultados
 # ---------------------------------------------------------------------------
-if f.activo in ("resultados", "memoria"):
+if f.activo in ("resultados", "deformaciones", "memoria"):
     with f.cuadro:
         if error is not None:
             st.error(error)
@@ -200,6 +215,39 @@ if f.activo in ("resultados", "memoria"):
                          "y H.7.4.6).")
             for a in r.avisos:
                 st.warning(a)
+        elif f.activo == "deformaciones":
+            encabezado("Asentamiento y corrimiento lateral", "licuacion")
+            c1, c2, c3 = st.columns(3)
+            f.widget(c1.number_input, "pendiente", "Pendiente del terreno [%]", min_value=0.0, max_value=3.5, step=0.1,
+                     help="De 0.2 a 3.5 %. Cero: terreno plano, sin corrimiento por pendiente.")
+            f.widget(c2.number_input, "cara_H", "Altura de la cara libre H [m]", min_value=0.0, max_value=30.0,
+                     step=0.5, help="Orilla, canal o corte cercano. Cero si no hay.")
+            f.widget(c3.number_input, "cara_L", "Distancia a la cara libre L [m]", min_value=0.0, max_value=1000.0,
+                     step=5.0, help="L/H debe estar entre 4 y 40.")
+            try:
+                x = deformaciones()
+            except ValueError as e:
+                st.error(str(e))
+                st.stop()
+            if x is None:
+                st.info("Sin nivel freático no hay licuación.")
+                st.stop()
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Asentamiento [mm]", f"{x['asentamiento'] * 1000:.0f}")
+            m2.metric("LDI [m]", f"{x['LDI']:.2f}", help="Suma de la deformación cortante máxima por el espesor.")
+            m3.metric("Corrimiento lateral [mm]", "—" if x["LD"] is None else f"{x['LD'] * 1000:.0f}")
+            mostrar_tabla([{"z [m]": y["z"], "Espesor [m]": y["dz"], "FS": y["FS"], "Dr": y["Dr"],
+                            "gamma_max [%]": y["gamma_max"] * 100, "eps_v [%]": y["eps_v"] * 100,
+                            "Asentamiento [mm]": y["asentamiento"] * 1000} for y in x["filas"]],
+                          {"Asentamiento [mm]": 1})
+            st.caption("Idriss y Boulanger (2008) y Zhang et al. (2004). Estimación en terreno libre: el valor real "
+                       "suele estar entre la mitad y el doble.")
         else:
             encabezado("Memoria de cálculo", "licuacion")
-            f.memoria(r.resumen(), "Memoria de cálculo de licuación")
+            texto = r.resumen()
+            try:
+                x = deformaciones()
+                texto += "" if x is None else "\n\n" + resumen_deformaciones(x)
+            except ValueError as e:
+                texto += f"\n\nDeformaciones: {e}"
+            f.memoria(texto, "Memoria de cálculo de licuación")

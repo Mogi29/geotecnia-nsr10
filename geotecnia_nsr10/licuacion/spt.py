@@ -35,8 +35,10 @@ Referencia: Youd, T. L. et al. (2001), "Liquefaction resistance of soils:
 summary report from the 1996 NCEER and 1998 NCEER/NSF workshops", Journal
 of Geotechnical and Geoenvironmental Engineering, 127(10).
 
-Limitaciones: terreno plano (sin factor Kalpha por talud), sin
-asentamiento ni corrimiento lateral después de la licuación.
+Segundo método: Idriss y Boulanger (2008), con los factores de licuacion.idriss.
+Asentamiento y corrimiento lateral en licuacion.deformaciones.
+
+Limitaciones: terreno plano (sin factor Kalpha por talud).
 Unidades: m, kPa; amax como fracción de g; FC en %.
 """
 
@@ -47,8 +49,10 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence, Union
 
 from ..ensayos.spt import PA, SondeoSPT
+from . import idriss
 
 N_DENSO = 30.0  # (N1)60cs a partir del cual la arena no se licúa (Youd et al., 2001)
+METODOS = {"youd": "Youd et al., 2001", "idriss": "Idriss y Boulanger, 2008"}
 NF_SIN_AMENAZA = 15.0  # NSR-10 H.10.2.2.2 (d) [m]
 
 
@@ -115,6 +119,7 @@ class ResultadoLicuacion:
     FS_min: float
     filas: list[dict]
     avisos: list[str] = field(default_factory=list)
+    metodo: str = "youd"
 
     @property
     def licuables(self) -> list[dict]:
@@ -126,7 +131,7 @@ class ResultadoLicuacion:
         return not self.licuables
 
     def resumen(self) -> str:
-        lineas = [f"POTENCIAL DE LICUACIÓN (Youd et al., 2001): amax = {self.amax:g} g, Mw = {self.Mw:g}, "
+        lineas = [f"POTENCIAL DE LICUACIÓN ({METODOS[self.metodo]}): amax = {self.amax:g} g, Mw = {self.Mw:g}, "
                   f"MSF = {self.MSF:.3f}, FS mínimo = {self.FS_min:g}",
                   f"{'z [m]':>6} {'sigma':>7} {'sigma_ef':>8} {'rd':>5} {'CSR':>6} {'(N1)60':>7} {'FC':>4} "
                   f"{'(N1)60cs':>8} {'CRR7.5':>7} {'Ks':>5} {'FS':>6}  Estado"]
@@ -145,7 +150,7 @@ class ResultadoLicuacion:
 
 def evaluar_licuacion(sondeo: SondeoSPT, amax: float, Mw: float = 7.5,
                       finos: Union[float, Sequence[float]] = 0.0, f_k_sigma: float = 0.7,
-                      FS_min: float = 1.0) -> ResultadoLicuacion:
+                      FS_min: float = 1.0, metodo: str = "youd") -> ResultadoLicuacion:
     """Factor de seguridad contra la licuación en cada ensayo del sondeo.
 
     amax: aceleración máxima en la superficie, como fracción de g (por
@@ -154,18 +159,23 @@ def evaluar_licuacion(sondeo: SondeoSPT, amax: float, Mw: float = 7.5,
     finos: contenido de finos FC [%], uno para todo el sondeo o uno por
         ensayo en el orden de profundidad de sondeo.tabla().
     FS_min: FS por debajo del cual se considera que el ensayo se licúa.
+    metodo: "youd" (NCEER) o "idriss" (Idriss y Boulanger, 2008; no usa f_k_sigma).
     """
     if not 0 < amax <= 2:
         raise ValueError("amax debe estar entre 0 y 2 g")
     if FS_min <= 0:
         raise ValueError("El FS mínimo debe ser mayor que cero")
+    if metodo not in METODOS:
+        raise ValueError("metodo debe ser 'youd' o 'idriss'")
+    ib = metodo == "idriss"
     tabla = sondeo.tabla()
     lista_finos = [finos] * len(tabla) if isinstance(finos, (int, float)) else list(finos)
     if len(lista_finos) != len(tabla):
         raise ValueError("Debe dar un contenido de finos por ensayo")
     perfil = sondeo.perfil
     nf = perfil.nivel_freatico
-    MSF = factor_magnitud(Mw)
+    MSF = idriss.msf_ib(Mw) if ib else factor_magnitud(Mw)
+    denso = idriss.N_DENSO_IB if ib else N_DENSO
 
     filas = []
     for t, FC in zip(tabla, lista_finos):
@@ -174,19 +184,23 @@ def evaluar_licuacion(sondeo: SondeoSPT, amax: float, Mw: float = 7.5,
                 "N1_60": t["N1_60"], "FC": FC, "rd": None, "CSR": None, "N1_60cs": None, "CRR75": None,
                 "Ksigma": None, "FS": None}
         estrato = perfil.estrato_en(z)
-        N1cs = correccion_finos(t["N1_60"], FC)
+        if ib and t["sigma_ef"] > 0:
+            fila["N1_60"], N1cs = idriss.n1_60cs_ib(t["N60"], t["sigma_ef"], FC)
+        else:
+            N1cs = correccion_finos(t["N1_60"], FC)
         if nf is None or z <= nf:
             fila["estado"] = "sobre el nivel freático"
         elif estrato.phi == 0 and estrato.c > 0:
             fila["estado"] = "suelo cohesivo: revisar con IP, wn y LL"
-        elif N1cs >= N_DENSO:
-            fila.update(N1_60cs=N1cs, estado="denso, (N1)60cs >= 30: no se licúa")
+        elif N1cs >= denso:
+            fila.update(N1_60cs=N1cs, estado=f"denso, (N1)60cs >= {denso:g}: no se licúa")
         else:
-            fila["rd"] = factor_rd(z)
-            fila["CSR"] = csr(amax, fila["sigma"], t["sigma_ef"], z)
+            fila["rd"] = idriss.rd_ib(z, Mw) if ib else factor_rd(z)
+            fila["CSR"] = 0.65 * amax * fila["sigma"] / t["sigma_ef"] * fila["rd"]
             fila["N1_60cs"] = N1cs
-            fila["CRR75"] = crr_75(N1cs)
-            fila["Ksigma"] = factor_k_sigma(t["sigma_ef"], f_k_sigma)
+            fila["CRR75"] = idriss.crr_75_ib(N1cs) if ib else crr_75(N1cs)
+            fila["Ksigma"] = (idriss.k_sigma_ib(t["sigma_ef"], N1cs) if ib
+                              else factor_k_sigma(t["sigma_ef"], f_k_sigma))
             fila["FS"] = fila["CRR75"] * MSF * fila["Ksigma"] / fila["CSR"]
             fila["estado"] = "licúa" if fila["FS"] < FS_min else "no licúa"
         filas.append(fila)
@@ -198,4 +212,4 @@ def evaluar_licuacion(sondeo: SondeoSPT, amax: float, Mw: float = 7.5,
     if any(f["z"] > 20 and f["FS"] is not None for f in filas):
         avisos.append("El método simplificado tiene poca base de datos por debajo de unos 15 a 20 m de "
                       "profundidad: tomar con cautela los resultados profundos.")
-    return ResultadoLicuacion(amax=amax, Mw=Mw, MSF=MSF, FS_min=FS_min, filas=filas, avisos=avisos)
+    return ResultadoLicuacion(amax=amax, Mw=Mw, MSF=MSF, FS_min=FS_min, filas=filas, avisos=avisos, metodo=metodo)
