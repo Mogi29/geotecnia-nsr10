@@ -307,11 +307,12 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 70. Zapata aislada con sismo
 71. Vigas de amarre
 72. Plano DXF de la zapata aislada y versión 1.1.0
+73. Plano de la zapata aprobado en AutoCAD
 
 ## Plan acordado (06/12/2026)
 
 1. Hecho: plano DXF de la zapata aislada: planta, corte, refuerzo y cartilla.
-2. **Pendiente:** el usuario lo abre en AutoCAD y lo corrige. Después, la etiqueta `v1.1.0`.
+2. Hecho (07/12/2026): el usuario lo abrió en AutoCAD y lo aprobó sin correcciones. Etiqueta `v1.1.0`.
 3. Hecho: sismo en zapatas y vigas de amarre (versión 1.1).
 
 Fuera del plan hasta que haga falta de verdad: archivo de proyecto (vuelve si cansa digitar de nuevo suelo y materiales), planos de muros y dados (si el de zapata sirve), SAP2000 (si copiar las reacciones a la tabla se vuelve pesado), web y visor 3D (si se quiere para el portafolio), losas, costos, app de campo, Excel y Revit (si aparece un caso real).
