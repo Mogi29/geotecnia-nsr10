@@ -75,6 +75,7 @@ class Opciones:
     # fracción mínima del área en contacto con cargas de servicio; None exige la
     # resultante en el núcleo (q_min >= 0). Es un criterio del diseñador.
     contacto_min: Optional[float] = None
+    ajustar_asentamiento: bool = False  # agranda la zapata hasta cumplir asentamiento_max
 
 
 @dataclass
@@ -107,6 +108,8 @@ class ResultadoZapata:
                     self.flexion_x, self.flexion_y] + [f["anclaje"] for f in self.despiece]
         if self.asentamientos and self.asentamientos["cumple"] is not None:
             chequeos.append(self.asentamientos)
+        if "cumple" in self.planta:  # modo revisión
+            chequeos.append(self.planta)
         if self.transferencia:
             chequeos.append(self.transferencia)
         return all(c["cumple"] for c in chequeos)
@@ -141,7 +144,7 @@ class ResultadoZapata:
             lineas.append(f"Asentamientos (q = {a['q']:.1f} kPa): " + ", ".join(partes)
                           + f"; total = {a['total']*1000:.1f} mm{limite}")
         lineas += [
-            f"Servicio: q_max = {self.planta['q_max']:.1f} kPa <= q_ef = {self.planta['q_ef']:.1f} kPa; "
+            f"Servicio: q_max = {self.planta['q_max']:.1f} kPa {'<=' if self.planta['q_max'] <= self.planta['q_ef'] + 1e-6 else '>'} q_ef = {self.planta['q_ef']:.1f} kPa; "
             f"q_min = {self.planta['q_min']:.1f} kPa"
             + (f"; contacto parcial en el {100 * self.planta['contacto']:.0f} % del área"
                if self.planta.get("contacto", 1.0) < 1 else ""),
@@ -297,6 +300,14 @@ def disenar_zapata(
         L = round(columna.c2 + 0.30, 2)
         q_max, q_min, contacto = presiones_suelo(P, Mx, My, B, L)
         planta.update(L=L, q_max=q_max, q_min=q_min, contacto=contacto)
+    agrandada = False
+    if opciones.ajustar_asentamiento and opciones.asentamiento_max is not None and perfil is not None:
+        while True:
+            asent, _ = _asentamientos(perfil, P, B, L, opciones)
+            if not asent or asent["cumple"] or max(B, L) >= 10.0 - 1e-9 or opciones.Df + min(B, L) + 0.05 > \
+                    perfil.profundidad_total:
+                break
+            B, L, agrandada = round(B + 0.05, 3), round(L + 0.05 * opciones.relacion_LB, 3), True
     # Si las barras de un lado no alcanzan a anclarse ni con gancho, se agranda
     # ese lado 5 cm y se repite el diseño estructural.
     crecio = False
@@ -311,15 +322,24 @@ def disenar_zapata(
         if "Y" in lados:
             L = round(L + 0.05, 3)
     geo = calcular_capacidad(B, L) if q_adm is None else None
-    if crecio:
+    if crecio or agrandada:
         q_max, q_min, contacto = presiones_suelo(P, Mx, My, B, L)
         planta.update(B=B, L=L, q_max=q_max, q_min=q_min, contacto=contacto)
         if geo:
             planta.update(q_adm=geo["q_adm"], q_ef=geo["q_adm"] - opciones.gamma_prom * opciones.Df)
 
     avisos = list(geo.get("avisos", [])) if geo else []
+    if agrandada:
+        avisos.append("El asentamiento definió el tamaño: la zapata se agrandó hasta cumplir el máximo o hasta donde "
+                      "llega el perfil.")
     if crecio:
         avisos.append("Se agrandó la zapata para que el refuerzo alcance a anclarse (C.12.2.2 y C.12.5.2).")
+    return _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos)
+
+
+def _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos) -> ResultadoZapata:
+    """Avisos comunes, asentamientos y resultado, para diseño y revisión."""
+    P, Mx, My = cargas.servicio()
     if Mx or My:
         avisos.append("Con momentos, el cortante y la flexión se calcularon con la distribución real de presiones "
                       "(trapezoidal, o triangular si hay contacto parcial). En el punzonamiento se sumó el esfuerzo "
@@ -342,6 +362,66 @@ def disenar_zapata(
                            flexion_x=e["fx"], flexion_y=e["fy"], refuerzo_x=e["rx"], refuerzo_y=e["ry"],
                            banda=e["banda"], geotecnia=geo, despiece=e["filas"], cantidades=e["cant"],
                            avisos=avisos, asentamientos=asent, transferencia=e["transferencia"])
+
+
+def revisar_zapata(cargas: Cargas, columna: Columna, B: float, L: float, h: float, refuerzo_x: tuple[str, int],
+                   refuerzo_y: tuple[str, int], q_adm: Optional[float] = None,
+                   suelo: Optional[ParametrosSuelo] = None, materiales: Materiales = Materiales(),
+                   opciones: Opciones = Opciones(), perfil: Optional[PerfilSuelo] = None,
+                   FS: float = 3.0) -> ResultadoZapata:
+    """Revisa una zapata dada sin cambiarla. refuerzo_x y refuerzo_y: (barra,
+    cantidad) de las barras paralelas a B y a L. Lo demás, como disenar_zapata."""
+    if sum(x is not None for x in (q_adm, suelo, perfil)) != 1:
+        raise ValueError("Indique solo uno de q_adm, suelo o perfil")
+    if B <= columna.c1 or L <= columna.c2:
+        raise ValueError("La columna no cabe en la zapata")
+    if min(refuerzo_x[1], refuerzo_y[1]) < 2:
+        raise ValueError("Cada dirección necesita al menos 2 barras")
+    geo = None
+    if suelo is not None:
+        geo = capacidad_portante(suelo, B, L, opciones.Df)
+    elif perfil is not None:
+        geo = capacidad_portante_perfil(perfil, B, L, opciones.Df, FS)
+    qa = geo["q_adm"] if geo else q_adm
+    q_ef = qa - opciones.gamma_prom * opciones.Df
+    q_max, q_min, contacto = presiones_suelo(*cargas.servicio(), B, L)
+    planta = {"B": B, "L": L, "q_adm": qa, "q_ef": q_ef, "q_max": q_max, "q_min": q_min, "contacto": contacto,
+              "cumple": q_max <= q_ef + 1e-9 and contacto >= (opciones.contacto_min or 1.0) - 1e-9}
+    m, rec = materiales, opciones.recubrimiento
+    combinacion, qu = _presion_ultima(cargas, B, L)
+    planos = _planos_ultimos(cargas, B, L)
+    db = max(barras.BARRAS[b][0] for b, _ in (refuerzo_x, refuerzo_y))
+    d, pz, vx, vy, fx, fy = _chequear(h, db, B, L, columna, m, opciones, planos)
+    avisos = list(geo.get("avisos", [])) if geo else []
+    if d < 0.15:
+        avisos.append("La altura sobre el refuerzo inferior es menor que 150 mm (C.15.7).")
+        planta["cumple"] = False
+    s_max = barras.separacion_maxima(h)
+
+    def revisar_barras(flexion, refuerzo, ancho):
+        barra, n = refuerzo
+        diam, Ab = barras.BARRAS[barra]
+        r = {"barra": barra, "db": diam, "n": n, "s": (ancho - 2 * rec - diam) / (n - 1), "As_prov": n * Ab,
+             "s_max": s_max}
+        if flexion["cumple"]:
+            a = r["As_prov"] * m.fy / (0.85 * m.fc * ancho * 1e3)  # [mm]
+            et = 0.003 * (d * 1e3 * concreto.beta1(m.fc) / a - 1)
+            flexion["cumple"] = r["As_prov"] >= flexion["As"] - 1e-6 and r["s"] <= s_max + 1e-6 and et >= 0.005
+        flexion.setdefault("Mu", 0.0)
+        flexion.setdefault("As", float("inf"))
+        return r
+    rx, ry = revisar_barras(fx, refuerzo_x, L), revisar_barras(fy, refuerzo_y, B)
+    filas = [despiece.fila_despiece("X", rx["n"], rx["barra"], B, columna.c1, rec, m.fc, m.fy, m.lam),
+             despiece.fila_despiece("Y", ry["n"], ry["barra"], L, columna.c2, rec, m.fc, m.fy, m.lam)]
+    tb = seccion_columna.transferencia_base(max(Pu for Pu, *_ in planos), columna.c1, columna.c2, B, L, h,
+                                            h - rec - 2 * db, m.fc, m.fy, lam=m.lam)
+    e = {"combinacion": combinacion, "qu": qu, "h": h, "d": d, "pz": pz, "vx": vx, "vy": vy, "fx": fx, "fy": fy,
+         "rx": rx, "ry": ry, "banda": None, "filas": filas, "cant": despiece.cantidades(filas, B, L, h),
+         "transferencia": tb}
+    if abs(B - L) > 1e-6:
+        avisos.append(f"Zapata rectangular: en la banda central de {min(B, L):.2f} m debe ir el "
+                      f"{100 * concreto.fraccion_banda_central(B, L):.0f} % de las barras cortas (C.15.4.4.2).")
+    return _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos)
 
 
 def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:

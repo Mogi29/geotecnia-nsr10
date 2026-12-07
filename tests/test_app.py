@@ -50,6 +50,9 @@ CPT = pd.DataFrame([(0.5 * i, 1.0 if i < 15 else 12.0, 20.0 if i < 15 else 60.0)
                    columns=["z [m]", "qc [MPa]", "fs [kPa]"])
 
 OPCIONES = [
+    ("zapatas", "dimensionamiento", {"tarea": "Revisar"}),
+    ("zapatas", "memoria", {"tarea": "Revisar", "h_dada": 0.3}),
+    ("zapatas", "asentamientos", {"modo": "Perfil de suelo con nivel freático", "s_max_mm": 10.0}),
     ("taludes", "analisis", {"agua": "linea", "q": 10.0, "qf": 30.0, "sismo": True}),
     ("muros", "dimensionamiento", {"hw": 2.0, "llave": 0.5}),
     ("muros", "memoria", {"tipo": "gravedad", "hw": 1.0}),

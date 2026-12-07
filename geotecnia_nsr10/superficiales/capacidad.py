@@ -16,6 +16,16 @@ nivel freático y los estratos, generalizando los tres casos de Das:
   bajo la base da gamma' + (d/B)(gamma - gamma') (caso II); con d >= B da
   gamma (caso III).
 
+Estrato de apoyo sobre uno más débil a una distancia H bajo la base
+(Meyerhof y Hanna; Das, Ec. 4.15 a 4.20), falla por punzonamiento del estrato
+de arriba, escrita con esfuerzos efectivos:
+  qu = qb + (1 + B/L) (2 ca H/B) + (1 + B/L) H (s'(Df) + s'(Df + H)) Ks tan(phi1)/B
+       - [s'(Df + H) - s'(Df)]  <= qt
+qb es la capacidad del estrato de abajo en Df + H con factores de forma, qt la
+del estrato de apoyo, y Ks y ca/c1 salen de las Figuras 4.9 y 4.10 digitalizadas,
+según phi1 y q2/q1. Un estrato débil sobre uno más firme se calcula solo con el de
+apoyo, que es conservador.
+
 Unidades: kN, m, kPa, grados.
 """
 
@@ -137,11 +147,73 @@ def capacidad_portante(suelo: ParametrosSuelo, B: float, L: float, Df: float) ->
                              B, L, Df, suelo.FS)
 
 
+# Das, Figura 4.9: Ks para phi1 de 20° a 50° cada 5° y q2/q1 = 0, 0.2, 0.4 y 1
+_KS = {0.0: (0.74, 0.91, 1.15, 1.49, 2.00, 2.88, 4.42), 0.2: (1.42, 1.78, 2.28, 3.00, 4.07, 5.93, 9.17),
+       0.4: (2.15, 2.75, 3.51, 4.74, 6.96, 11.37, 18.51), 1.0: (2.99, 4.22, 5.64, 7.93, 12.17, 21.04, 39.33)}
+# Das, Figura 4.10: ca/c1 para q2/q1 de 0 a 1 cada 0.1
+_CA = (0.632, 0.716, 0.790, 0.852, 0.904, 0.940, 0.965, 0.982, 0.992, 0.998, 1.0)
+
+
+def ks_punzonamiento(phi1: float, relacion: float) -> float:
+    """Ks de Meyerhof y Hanna; con phi1 < 20° se usa el valor de 20°."""
+    t = min(max((phi1 - 20) / 5, 0.0), 6 - 1e-9)
+    i = int(t)
+    xs = list(_KS)
+    valores = [_KS[x][i] + (_KS[x][i + 1] - _KS[x][i]) * (t - i) for x in xs]
+    r = min(max(relacion, 0.0), 1.0)
+    for x1, x2, v1, v2 in zip(xs, xs[1:], valores, valores[1:]):
+        if r <= x2:
+            return v1 + (v2 - v1) * (r - x1) / (x2 - x1)
+    raise AssertionError  # pragma: no cover
+
+
+def adhesion_punzonamiento(relacion: float) -> float:
+    """ca/c1 de Meyerhof y Hanna."""
+    t = min(max(relacion, 0.0), 1.0) * 10
+    i = min(int(t), 9)
+    return _CA[i] + (_CA[i + 1] - _CA[i]) * (t - i)
+
+
+def capacidad_estratificada(perfil: PerfilSuelo, B: float, L: float, Df: float) -> list[dict]:
+    """Capacidad última por punzonamiento del estrato de apoyo hacia cada estrato
+    más débil bajo la base (sin el límite qt). Lista vacía si no hay."""
+    Bm, Lm = min(B, L), max(B, L)
+    e1, s0 = perfil.estrato_en(Df), perfil.esfuerzo_efectivo(Df)
+    fondo = perfil.profundidad_total
+
+    def superficie(e, z):  # q1 y q2: cimentación corrida en la superficie (Ec. 4.15 y 4.16)
+        Nc, _, Ng = factores_capacidad(e.phi)
+        b = min(Bm, fondo - z)
+        gamma = (perfil.esfuerzo_efectivo(z + b) - perfil.esfuerzo_efectivo(z)) / b
+        return e.c * Nc + 0.5 * gamma * Bm * Ng, gamma
+    q1 = superficie(e1, Df)[0]
+    filas, z = [], 0.0
+    for e, e2 in zip(perfil.estratos, perfil.estratos[1:]):
+        z += e.espesor
+        H = z - Df
+        if H <= 1e-9 or (e2.c <= 0 and e2.phi <= 0):  # sin c ni phi no hay dato de resistencia
+            continue
+        q2, gamma2 = superficie(e2, z)
+        if q2 >= q1:
+            continue
+        rel, sz = q2 / q1, perfil.esfuerzo_efectivo(z)
+        Nc, Nq, Ng = factores_capacidad(e2.phi)
+        Fcs, Fqs, Fgs = factores_forma(e2.phi, B, L, Nc, Nq)
+        qb = e2.c * Nc * Fcs + sz * Nq * Fqs + 0.5 * gamma2 * Bm * Ng * Fgs
+        Ks, ca = ks_punzonamiento(e1.phi, rel), adhesion_punzonamiento(rel) * e1.c
+        forma = 1 + Bm / Lm
+        qu = (qb + forma * 2 * ca * H / Bm + forma * H * (s0 + sz) * Ks * math.tan(math.radians(e1.phi)) / Bm
+              - (sz - s0))
+        filas.append({"H": H, "estrato": e2.nombre, "q2/q1": rel, "Ks": Ks, "ca": ca, "qb": qb, "qu": qu})
+    return filas
+
+
 def capacidad_portante_perfil(perfil: PerfilSuelo, B: float, L: float, Df: float,
                               FS: float = 3.0) -> dict:
     """Capacidad portante a partir de un perfil de suelo con nivel freático.
 
-    c y phi son los del estrato en el nivel de desplante. La sobrecarga es
+    c y phi son los del estrato en el nivel de desplante; si más abajo hay uno
+    más débil, qu se limita con capacidad_estratificada. La sobrecarga es
     el esfuerzo efectivo en Df y el peso unitario del término de Ngamma es
     el promedio efectivo entre Df y Df + B (ver el encabezado del módulo).
     El perfil debe llegar al menos hasta Df + B.
@@ -173,16 +245,20 @@ def capacidad_portante_perfil(perfil: PerfilSuelo, B: float, L: float, Df: float
         caso = f"NF a {nf - Df:.2f} m bajo la base, menos que B (caso II)"
 
     avisos = []
-    fronteras, z = [], 0.0
-    for e in perfil.estratos[:-1]:
-        z += e.espesor
-        fronteras.append(z)
-    if any(Df + 1e-9 < z < fondo - 1e-9 for z in fronteras):
-        avisos.append(
-            "Hay un cambio de estrato entre Df y Df + B: se usaron c y phi del estrato "
-            "de apoyo. Para suelos estratificados revisar con Meyerhof y Hanna."
-        )
-
     r = _ecuacion_general(estrato.c, estrato.phi, q, gamma_eq, B, L, Df, FS)
+    r["qt"] = r["qu"]
+    for x in capacidad_estratificada(perfil, B, L, Df):
+        if x["qu"] < r["qu"]:
+            r.update(qu=x["qu"], q_adm=x["qu"] / FS, estratificado=x)
+    z = 0.0
+    for e in perfil.estratos:
+        if Df + 1e-9 < z < fondo - 1e-9 and e.c <= 0 and e.phi <= 0:
+            avisos.append(f"El estrato {e.nombre or 'a ' + format(z, 'g') + ' m'} no tiene c ni phi: no se revisó el "
+                          "punzonamiento hacia él (Meyerhof y Hanna).")
+        z += e.espesor
+    if "estratificado" in r:
+        x = r["estratificado"]
+        avisos.append(f"Gobierna un estrato más débil a {x['H']:.2f} m bajo la base ({x['estrato'] or 'sin nombre'}): "
+                      f"qu baja de {r['qt']:.0f} a {r['qu']:.0f} kPa (Meyerhof y Hanna).")
     r.update({"caso_nf": caso, "estrato": estrato.nombre, "avisos": avisos})
     return r

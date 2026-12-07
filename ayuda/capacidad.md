@@ -44,6 +44,19 @@ Esto reproduce los tres casos clásicos: nivel freático sobre la base (se usa
 $\gamma'$), a una distancia menor que B bajo la base (interpolación) y a más de
 B (sin efecto).
 
+#### Estrato firme sobre uno más débil (Meyerhof y Hanna)
+
+Si a una distancia H bajo la base hay un estrato más débil, la zapata puede punzonar el
+de apoyo y fallar en el de abajo:
+
+$$q_u = q_b + \left(1 + \frac{B}{L}\right)\frac{2c_aH}{B} + \left(1 + \frac{B}{L}\right)\gamma_1H^2\left(1 + \frac{2D_f}{H}\right)\frac{K_s\tan\phi_1}{B} - \gamma_1H \le q_t$$
+
+$q_b$ es la capacidad del estrato de abajo en $D_f + H$ y $q_t$ la del estrato de apoyo si
+fuera muy grueso. $K_s$ y $c_a/c_1$ dependen de $\phi_1$ y de $q_2/q_1$, la relación entre las
+capacidades de los dos suelos en la superficie, y salen de las figuras de Das. Con
+nivel freático los pesos se reemplazan por esfuerzos efectivos. Si el estrato de abajo no
+tiene $c$ ni $\phi$ no se puede revisar, y la aplicación lo advierte.
+
 #### Factor de seguridad (NSR-10, Tabla H.4.7-1)
 
 | Condición | FS mínimo |
@@ -54,9 +67,9 @@ B (sin efecto).
 
 #### Limitaciones
 
-Se usan $c$ y $\phi$ del estrato de apoyo. Si hay un cambio de estrato entre Df y
-Df + B la aplicación lo advierte: para un estrato resistente sobre uno blando
-conviene revisar con el método de Meyerhof y Hanna.
+Un estrato débil sobre uno más firme se calcula solo con el de apoyo, que es
+conservador. Con varios estratos, cada uno más débil se revisa como si todo el suelo
+sobre él fuera el de apoyo.
 
 Referencia: Das, *Principios de ingeniería de cimentaciones*, capítulo de
 capacidad portante de cimentaciones superficiales.

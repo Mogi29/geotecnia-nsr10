@@ -19,10 +19,13 @@ cimentaciones", modificación de las ecuaciones por nivel freático):
             gamma = gamma' = 10.19                                  -> qu = 605.1 kPa
 """
 
+from dataclasses import replace
+
 import pytest
 
 from geotecnia_nsr10.suelo import Estrato, PerfilSuelo
-from geotecnia_nsr10.superficiales import (
+from geotecnia_nsr10.superficiales.capacidad import capacidad_estratificada
+from geotecnia_nsr10.superficiales import (revisar_zapata, 
     Cargas, Columna, Opciones, ParametrosSuelo, capacidad_portante,
     capacidad_portante_perfil, disenar_zapata,
 )
@@ -113,3 +116,56 @@ def test_diseno_exige_una_sola_fuente_de_capacidad():
         disenar_zapata(Cargas(600, 300), Columna(0.4, 0.4), q_adm=250, perfil=arena(None))
     with pytest.raises(ValueError):
         disenar_zapata(Cargas(600, 300), Columna(0.4, 0.4))
+
+
+def test_meyerhof_hanna_das():
+    # Das, ejemplo 4.5: arcilla de 120 kPa sobre una de 48 kPa a H = 1 m, B = 1 m, L = 1.5 m, Df = 1 m: 656.4 kPa
+    # (el libro lee ca/c1 = 0.90 y la figura digitalizada da 0.904)
+    x = capacidad_estratificada(PerfilSuelo([Estrato(2, 16.8, c=120), Estrato(10, 16.2, c=48)]), 1, 1.5, 1)
+    assert x[0]["qu"] == pytest.approx(656.4, rel=0.003)
+    # Das, ejemplo 4.4: arena de 40° sobre arcilla de 30 kPa, cimentación corrida: 282.6 kPa con Ks = 2.5 leído a ojo;
+    # con el Ks digitalizado (2.85) da 154.2 + 107.4 x 2.85/2.5 + 21 = 297.4 kPa
+    x = capacidad_estratificada(PerfilSuelo([Estrato(2.7, 17.5, phi=40), Estrato(10, 16.5, c=30)]), 2, 1e9, 1.2)
+    assert x[0]["q2/q1"] == pytest.approx(0.081, abs=0.001)
+    assert x[0]["qu"] == pytest.approx(154.2 + 107.4 * x[0]["Ks"] / 2.5 + 21, rel=0.002)
+    assert x[0]["Ks"] == pytest.approx(2.85, abs=0.01)
+
+
+def test_estrato_debil_lejos_no_influye():
+    def qu(espesor):
+        return capacidad_portante_perfil(PerfilSuelo([Estrato(espesor, 18, phi=32), Estrato(20, 17, c=25)]), 1, 1, 1)
+    solo = capacidad_portante_perfil(PerfilSuelo([Estrato(30, 18, phi=32)]), 1, 1, 1)["qu"]
+    assert qu(1.5)["qu"] < qu(2.5)["qu"] <= solo + 1e-9
+    assert "estratificado" in qu(1.5)
+    assert qu(10)["qu"] == pytest.approx(solo)
+    # un estrato más firme abajo no cambia nada
+    firme = capacidad_portante_perfil(PerfilSuelo([Estrato(1.5, 18, phi=32), Estrato(20, 18, phi=40)]), 1, 1, 1)
+    assert firme["qu"] == pytest.approx(solo)
+
+
+def test_zapata_agrandada_por_asentamiento():
+    perfil = PerfilSuelo([Estrato(20, 18, phi=34, E=12000)])
+    op = Opciones(Df=1.0, asentamiento_max=0.015)
+    sin = disenar_zapata(Cargas(600, 300), Columna(0.4, 0.4), perfil=perfil, opciones=op)
+    con = disenar_zapata(Cargas(600, 300), Columna(0.4, 0.4), perfil=perfil,
+                         opciones=replace(op, ajustar_asentamiento=True))
+    assert not sin.asentamientos["cumple"]
+    assert con.asentamientos["cumple"] and con.cumple and con.B > sin.B
+    assert any("asentamiento definió" in a for a in con.avisos)
+    assert con.planta["q_max"] == pytest.approx(900 / (con.B * con.L))
+
+
+def test_revisar_zapata():
+    cargas, col = Cargas(600, 300), Columna(0.4, 0.4)
+    d = disenar_zapata(cargas, col, q_adm=250)
+    rx, ry = (d.refuerzo_x["barra"], d.refuerzo_x["n"]), (d.refuerzo_y["barra"], d.refuerzo_y["n"])
+    r = revisar_zapata(cargas, col, d.B, d.L, d.h, rx, ry, q_adm=250)
+    # la revisión del diseño da lo mismo que el diseño
+    assert r.cumple
+    assert r.refuerzo_x["s"] == pytest.approx(d.refuerzo_x["s"])
+    assert r.flexion_x["As"] == pytest.approx(d.flexion_x["As"], rel=0.02)
+    assert not revisar_zapata(cargas, col, d.B - 0.2, d.L - 0.2, d.h, rx, ry, q_adm=250).planta["cumple"]
+    assert not revisar_zapata(cargas, col, d.B, d.L, d.h, (rx[0], 5), ry, q_adm=250).flexion_x["cumple"]
+    assert not revisar_zapata(cargas, col, d.B, d.L, 0.30, rx, ry, q_adm=250).punzonamiento["cumple"]
+    with pytest.raises(ValueError, match="no cabe"):
+        revisar_zapata(cargas, col, 0.3, 1, 0.4, rx, ry, q_adm=250)

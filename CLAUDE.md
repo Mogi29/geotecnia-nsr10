@@ -10,7 +10,7 @@ Librería en Python para el diseño geotécnico según la **NSR-10**, organizada
 
 ```bash
 pip install -e ".[app,dev]"    # instalación en modo editable
-pytest -v                      # 270 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
+pytest -v                      # 277 pruebas (unos 95 s; test_app, que abre cada página, tarda unos 30)
 streamlit run app.py           # interfaz web en http://localhost:8501
 python ejemplos/ejemplo_basico.py
 python ejemplos/ejemplo_perfil.py
@@ -275,6 +275,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 53. Licuación: Idriss y Boulanger, asentamiento y corrimiento lateral
 54. Pilotes: tracción, LCPC, estrato débil bajo la punta y curvas p-y
 55. Pilotes: flexocompresión, punzonamiento combinado, puntal-tensor y base de la columna (C.15.8)
+56. Zapatas: Meyerhof y Hanna, `revisar_zapata` y tamaño por asentamiento
 
 ## Pendientes, en orden sugerido
 
@@ -284,8 +285,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 4. **Demo en Streamlit Community Cloud** (share.streamlit.io). El usuario conecta su cuenta.
 5. **Licuación y pilotes:** nada pendiente. La flexocompresión del pilote usa solo la dirección x del método de resortes.
 6. **CPT:** nada pendiente.
-7. **Modo revisión** de zapatas: el usuario ingresa B, L, h y el refuerzo, y la herramienta solo verifica.
-8. Capacidad portante en suelos estratificados (Meyerhof y Hanna); redimensionar B por asentamiento.
+7. **Zapatas aisladas:** nada pendiente. Meyerhof y Hanna no cubre un estrato débil sobre uno firme (se usa el de apoyo).
 9. Zapatas medianeras y esquineras: punzonamiento de borde con C.11.11.7 y presiones con la columna excéntrica.
 10. Cuadro de varias zapatas con exportación a Excel; unidades tonf y kgf/cm²; presión trapezoidal real en el diseño; zapatas medianeras y combinadas.
 

@@ -9,9 +9,11 @@ from matplotlib.patches import Rectangle
 
 from ayuda_app import encabezado
 from flujo_app import Cuadro, Flujo, Opcion
+from geotecnia_nsr10.estructural.barras import BARRAS
 from geotecnia_nsr10.estructural.columna import texto_transferencia
 from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, ParametrosSuelo, disenar_zapata
+from geotecnia_nsr10.superficiales import revisar_zapata
 from utilidades_app import (COLORES_ESTRATOS, COLUMNAS, config_estratos, dibujar_estratos, estratos_desde_tabla,
                             mostrar_tabla)
 
@@ -20,6 +22,7 @@ encabezado("Diseño de zapatas aisladas (NSR-10)", "zapatas", nivel="title")
 MODO_Q_ADM = "Dada por el estudio de suelos"
 MODO_HOMOGENEO = "Suelo homogéneo (c, phi, gamma)"
 MODO_PERFIL = "Perfil de suelo con nivel freático"
+TAREAS = ["Diseñar", "Revisar"]
 MODOS = [MODO_Q_ADM, MODO_HOMOGENEO, MODO_PERFIL]
 
 ESTRATOS_INICIALES = pd.DataFrame([
@@ -43,6 +46,9 @@ CUADROS = [
     Cuadro("memoria", "Memoria de cálculo", ":material/article:", 5),
 ]
 CONFIGURACION = [
+    Opcion("tarea", "Tarea", st.selectbox, {
+        "help": "Diseñar busca B, L, h y el refuerzo. Revisar usa los que se dan en el cuadro Cimentación y solo "
+                "verifica."}, (TAREAS,)),
     Opcion("modo", "Presión admisible", st.selectbox, {
         "help": "Darla directamente (del estudio de suelos), o calcularla con la ecuación general de "
                 "capacidad portante para un suelo homogéneo o para un perfil de estratos con nivel "
@@ -59,9 +65,13 @@ CONFIGURACION = [
                 "un criterio del diseñador."}),
     Opcion("s_max_mm", "Asentamiento máximo [mm] (0 = no verificar)", st.number_input, {
         "min_value": 0.0, "step": 5.0, "help": "Asentamiento total admisible de la zapata (solo con perfil)."}),
+    Opcion("ajustar_s", "Agrandar la zapata hasta cumplir el asentamiento", st.checkbox, {
+        "help": "Solo al diseñar, con perfil y asentamiento máximo."}),
 ]
 
 f = Flujo("zapatas", CUADROS, comun={
+    "tarea": TAREAS[0], "ajustar_s": True, "B_dada": 2.05, "L_dada": 2.05, "h_dada": 0.45, "barra_x": "#4",
+    "n_x": 13, "barra_y": "#4", "n_y": 13,
     "modo": MODO_Q_ADM, "FS": 3.0, "contacto_pct": 100.0, "s_max_mm": 25.0,
     "q_adm": 250.0, "c": 10.0, "phi": 28.0, "gamma": 18.0, "estratos": ESTRATOS_INICIALES,
     "hay_nf": True, "nf": 2.5,
@@ -119,8 +129,20 @@ with f.cuadro:
         c1, c2 = st.columns(2)
         f.widget(c1.number_input, "Df", "Profundidad de desplante Df [m]", min_value=0.5, step=0.1,
                  help="De la superficie del terreno a la base de la zapata.")
-        f.widget(c2.number_input, "rel", "Relación L/B deseada", min_value=1.0, max_value=3.0, step=0.1,
-                 help="Proporción de la planta: 1 es una zapata cuadrada. B y L los calcula el programa.")
+        if f.valor("tarea") == "Diseñar":
+            f.widget(c2.number_input, "rel", "Relación L/B deseada", min_value=1.0, max_value=3.0, step=0.1,
+                     help="Proporción de la planta: 1 es una zapata cuadrada. B y L los calcula el programa.")
+        else:
+            c1, c2, c3 = st.columns(3)
+            f.widget(c1.number_input, "B_dada", "B (dirección x) [m]", min_value=0.3, max_value=10.0, step=0.05)
+            f.widget(c2.number_input, "L_dada", "L (dirección y) [m]", min_value=0.3, max_value=10.0, step=0.05)
+            f.widget(c3.number_input, "h_dada", "h [m]", min_value=0.2, max_value=3.0, step=0.05,
+                     help="Altura total de la zapata.")
+            for eje, lado in (("x", "B"), ("y", "L")):
+                c1, c2 = st.columns(2)
+                f.widget(c1.selectbox, f"barra_{eje}", f"Barras paralelas a {lado}", list(BARRAS))
+                f.widget(c2.number_input, f"n_{eje}", f"Cantidad de barras paralelas a {lado}", min_value=2,
+                         max_value=200, step=1)
 
     elif f.activo == "geometria":
         encabezado("Columna", "zapatas")
@@ -164,14 +186,19 @@ try:
     suelo = ParametrosSuelo(c=d.c, phi=d.phi, gamma=d.gamma, FS=d.FS) if d.modo == MODO_HOMOGENEO else None
     if d.modo == MODO_PERFIL:
         perfil = PerfilSuelo(estratos_desde_tabla(d.estratos), nivel_freatico=nf)
-    r = disenar_zapata(
-        Cargas(d.PD, d.PL, d.MxD, d.MxL, d.MyD, d.MyL), Columna(d.c1, d.c2),
+    datos = dict(
         q_adm=q_adm, suelo=suelo, perfil=perfil, FS=d.FS,
         materiales=Materiales(fc=d.fc, fy=d.fy),
-        opciones=Opciones(Df=d.Df, relacion_LB=d.rel,
+        opciones=Opciones(ajustar_asentamiento=d.ajustar_s,Df=d.Df, relacion_LB=d.rel,
                           asentamiento_max=d.s_max_mm / 1000 if d.s_max_mm > 0 else None,
                           contacto_min=d.contacto_pct / 100 if d.contacto_pct < 100 else None),
     )
+    cargas, columna = Cargas(d.PD, d.PL, d.MxD, d.MxL, d.MyD, d.MyL), Columna(d.c1, d.c2)
+    if d.tarea == "Diseñar":
+        r = disenar_zapata(cargas, columna, **datos)
+    else:
+        r = revisar_zapata(cargas, columna, d.B_dada, d.L_dada, d.h_dada, (d.barra_x, int(d.n_x)),
+                           (d.barra_y, int(d.n_y)), **datos)
 except ValueError as e:
     error = str(e)
 
@@ -336,6 +363,13 @@ if f.activo in RESULTADOS:
                 st.markdown("**Refuerzo**")
                 for nombre, rf in (("Paralelo a B (x)", r.refuerzo_x), ("Paralelo a L (y)", r.refuerzo_y)):
                     st.write(f"{nombre}: {rf['n']} barras {rf['barra']} cada {rf['s'] * 100:.0f} cm")
+                if d.tarea == "Revisar":
+                    mostrar_tabla([{"Flexión": n, "As dado [mm²]": rf["As_prov"], "As necesario [mm²]": fl["As"],
+                                    "Cumple": "sí" if fl["cumple"] else "no"}
+                                   for n, rf, fl in (("x", r.refuerzo_x, r.flexion_x), ("y", r.refuerzo_y, r.flexion_y))],
+                                  {"As dado [mm²]": 0, "As necesario [mm²]": 0})
+                    if not r.planta["cumple"]:
+                        st.error("La presión de servicio, el contacto con el suelo o la altura mínima no cumple.")
             st.caption(texto_transferencia(r.transferencia) + ".")
 
         elif f.activo == "despiece":

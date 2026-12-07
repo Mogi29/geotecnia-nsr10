@@ -89,3 +89,11 @@ fracción $2/(\beta + 1)$ en una banda centrada de ancho igual al lado corto
 #### Recubrimiento
 
 7.5 cm, concreto colocado contra el suelo (C.7.7.1).
+
+#### Diseñar o revisar
+
+En Configuración se escoge la tarea. **Diseñar** busca B, L, h y el refuerzo, y si hay
+perfil y asentamiento máximo agranda la zapata hasta cumplirlo. **Revisar** toma la
+zapata dada en el cuadro Cimentación y hace los mismos chequeos sin cambiarla: presiones,
+cortante, punzonamiento, acero dado contra el necesario, separación, anclaje y base de la
+columna.

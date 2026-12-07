@@ -21,6 +21,7 @@ La interfaz web reúne los módulos en un menú lateral y trae una ayuda en tres
 | Etapa | Método | Referencia |
 |---|---|---|
 | Capacidad portante | Ecuación general de Meyerhof, factores de De Beer (forma) y Hansen (profundidad), Nγ de Vesić | Das, cap. 3 |
+| Estrato firme sobre uno débil | Meyerhof y Hanna, con Ks y ca/c1 de las figuras digitalizadas | Das, cap. 4 |
 | Nivel freático en la capacidad | Sobrecarga q = σ'(Df) y γ efectivo promedio entre Df y Df + B, que reproduce los tres casos de Das | Das, cap. 3 |
 | SPT: correcciones | N60 por energía, perforación, muestreador y longitud de barras; (N1)60 con CN de Liao y Whitman (≤ 1.7) | Skempton (1986), Youd et al. (2001) |
 | SPT: correlaciones | φ (Hatanaka y Uchida), Dr (Skempton), su (Stroud), Es de arenas (Kulhawy y Mayne) | Ver `ensayos/spt.py` |
@@ -395,6 +396,9 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Perfil de 3 estratos con NF a 3 m, esfuerzos a 12 m | σ = 216.5 kPa, u = 88.29 kPa, σ' = 128.21 kPa | Cálculo manual |
 | Nivel freático dentro de un estrato (NF a 2 m, z = 5 m) | σ = 94.0 kPa, σ' = 64.57 kPa | Cálculo manual |
 | Arena φ = 30°, zapata 2×2, Df = 1 m, NF profundo / a 2 m / a 0.5 m | qu = 839.8 / 787.3 / 605.1 kPa | Casos III, II y I de Das, cálculo manual |
+| Arcilla de 120 kPa sobre una de 48 kPa, B = 1 m, L = 1.5 m, H = 1 m | qu = 657 kPa (656.4 en el libro) | Das, ejemplo 4.5 |
+| Arena φ = 40° sobre arcilla de 30 kPa, B = 2 m, H = 1.5 m | qu = 297 kPa (282.6 en el libro, que lee Ks = 2.5 en vez de 2.85) | Das, ejemplo 4.4 |
+| Revisión de una zapata diseñada | Igual al diseño; con menos área, altura o barras no cumple | `disenar_zapata` |
 | Arcilla c = 50 kPa bajo el NF, relleno de 1 m, zapata 2×2 | qu = 385.4 kPa | Cálculo manual |
 | SPT: N = 20, Er = 45 %, barras de 5 m, σ' = 50 kPa | N60 = 12.75, (N1)60 = 18.03, φ = 38.99° | Cálculo manual |
 | CPT: qt = 10.1 MPa, fs = 50 kPa, σv = σ'v = 100 kPa | Qtn = 100, Fr = 0.5 %, Ic = 1.734 (zona 6), φ' = 39.6°, Dr = 53 %, E' = 64.5 MPa | Cálculo manual |
@@ -523,7 +527,7 @@ utilidades_app.py        tabla de estratos, colores y tablas de resultados comun
 ## Supuestos y limitaciones
 
 - Zapata aislada rectangular, columna rectangular centrada, concreto de peso normal.
-- Carga sin inclinación en la capacidad portante. Con `ParametrosSuelo` se supone suelo homogéneo y nivel freático profundo; con `PerfilSuelo` se tienen en cuenta el nivel freático y el estrato de apoyo, pero si hay un cambio de estrato entre Df y Df + B solo se emite un aviso (no se aplica Meyerhof y Hanna).
+- Carga sin inclinación en la capacidad portante. Con `ParametrosSuelo` se supone suelo homogéneo y nivel freático profundo; con `PerfilSuelo` se tienen en cuenta el nivel freático y los estratos: uno más débil bajo el de apoyo reduce la capacidad (Meyerhof y Hanna), y uno más firme no la aumenta.
 - Con momentos, por defecto la resultante debe quedar dentro del núcleo central (q_min ≥ 0). Con `Opciones(contacto_min=0.75)` (Configuración en la app) se acepta el contacto parcial si queda en contacto al menos esa fracción del área; el porcentaje es un criterio del diseñador. El cortante, el punzonamiento y la flexión se calculan integrando la distribución real de presiones últimas (trapezoidal, o triangular con contacto parcial) de cada combinación. El punzonamiento con momentos suma el esfuerzo por la transferencia del momento de la columna por excentricidad del cortante (C.11.11.7), con el momento completo de la columna.
 - `d` es el promedio de las dos capas de refuerzo.
 - El diseño completo es para columna centrada (interna). El punzonamiento para columnas de borde y esquineras ya está disponible en `concreto.punzonamiento(..., posicion=...)`, sin la transferencia de momento por excentricidad del cortante (C.11.11.7); se integrará con las zapatas medianeras.
@@ -561,7 +565,8 @@ Módulos geotécnicos planeados, en orden:
 
 - [x] Perfil de suelo común (estratos, nivel freático, esfuerzos efectivos)
 - [x] Usar el perfil de suelo en la capacidad portante (nivel freático y estrato de apoyo)
-- [ ] Capacidad portante en suelos estratificados (Meyerhof y Hanna)
+- [x] Capacidad portante en suelos estratificados (Meyerhof y Hanna)
+- [x] Modo revisión de zapatas y tamaño por asentamiento
 - [x] Perfil de suelo en la app
 - [x] Ensayos de campo: correcciones y correlaciones de SPT
 - [x] Ensayos de campo: CPT (Robertson)
