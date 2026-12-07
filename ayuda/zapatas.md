@@ -37,6 +37,25 @@ La zapata debe cumplir $q_{max} \le q_{ef}$ y tener en contacto al menos el
 porcentaje elegido del área (criterio del diseñador). La presión última de
 las combinaciones mayoradas también se calcula sin tracción.
 
+#### Sismo
+
+Con las cargas E del cuadro Cargas (fuerzas sísmicas reducidas de diseño, en la base de
+la zapata) se hacen dos revisiones más, con el sismo en los dos sentidos:
+
+- **Suelo** (A.3.7.2 b), con las combinaciones de esfuerzos de trabajo D + 0.7E,
+  D + 0.75L + 0.525E y 0.6D + 0.7E (B.2.3-6, B.2.3-8 y B.2.3-10). Aquí sí cuenta el peso W de
+  la zapata y del relleno, porque ayuda a que la base no se despegue:
+  $N = P + f_D W$. La presión total no pasa de la admisible con sismo ($q_{ult}/1.5$, Tabla
+  H.4.7-1, o la que dé el estudio) y queda en contacto al menos el porcentaje elegido. Si
+  no cumple, la zapata crece de a 5 cm.
+- **Concreto**, con 1.2D + 1.0L + 1.0E y 0.9D + 1.0E (B.2.4-5 y B.2.4-7). Donde la base se
+  despega, el peso del relleno cuelga y tracciona la cara superior, que no lleva refuerzo: se
+  revisa como concreto simple, $0.60\times 0.42\lambda\sqrt{f'_c}\,S_m$ (C.22.5.1 y C.9.3.5) con
+  50 mm menos de altura (C.22.4.7). Si no alcanza, aumenta h.
+
+No se revisa el deslizamiento por el cortante en la base, y si el sismo levanta la columna
+(0.9D − E en tracción) el programa no diseña la zapata.
+
 #### Base de la columna (C.15.8)
 
 La carga mayorada pasa a la zapata por aplastamiento: $0.65\times 0.85f'_cA_1$ en la columna

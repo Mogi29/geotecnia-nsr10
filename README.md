@@ -59,7 +59,8 @@ La interfaz web reúne los módulos en un menú lateral y trae una ayuda en tres
 | Pilote: flexocompresión | Diagrama de interacción de la sección circular o cuadrada, con el momento del método de resortes | NSR-10 C.15.11.4 y C.10.3 |
 | Pilote: diseño estructural | Esfuerzos axiales máximos, tracción por sismo, cuantía, longitud del refuerzo y estribos (vaciado en sitio o prefabricado) | NSR-10 C.15.11 y Tabla C.15.11-1 |
 | Dimensionamiento en planta | Cargas de servicio, presión admisible efectiva `q_adm − γ·Df`, presiones trapezoidales con momentos; con excentricidad grande, contacto parcial sin tracción (exacto en una dirección, numérico en dos) si se acepta con `Opciones(contacto_min=...)` | — |
-| Combinaciones últimas | 1.4D y 1.2D + 1.6L | NSR-10 B.2.4 |
+| Combinaciones últimas | 1.4D y 1.2D + 1.6L; con sismo, 1.2D + 1.0L + 1.0E y 0.9D + 1.0E | NSR-10 B.2.4 |
+| Zapata aislada con sismo | Presiones con D + 0.7E, D + 0.75L + 0.525E y 0.6D + 0.7E, con el peso de la zapata y del relleno; FS = 1.5; cara superior despegada como concreto simple | NSR-10 A.3.7.2, B.2.3, Tabla H.4.7-1 y C.22.5.1 |
 | Punzonamiento | Mínimo de las tres ecuaciones, φ = 0.75; perímetro y αs según columna interna (40), de borde (30) o esquinera (20) | NSR-10 C.11.11.2.1 |
 | Cortante en una dirección | Sección crítica a *d* de la cara de la columna | NSR-10 C.11.2.1.1 |
 | Flexión | Bloque de Whitney, φ = 0.90, chequeo εt ≥ 0.005 | NSR-10 C.10.2, C.10.3, C.9.3.2 |
@@ -469,6 +470,8 @@ Las pruebas (`pytest`) comparan los resultados contra valores conocidos:
 | Asentamiento elástico del grupo, Bg = 7D | sg = √7 se = 52.09 mm con el se del libro (19.69 mm) y 52.44 mm con el se corregido (19.82 mm) | Das, ejemplo 11.19 |
 | Consolidación de un grupo en tres arcillas, carga a 2L/3 con reparto 2:1 | 162.4 + 15.7 + 5.4 = 183.5 mm | Das, ejemplo 11.20 |
 | Eficiencias de un grupo de 3 × 3, D = 0.4 m, s = 1.2 m | Converse-Labarre 0.727, Los Angeles 0.792, Seiler y Keeney 0.709, bloque 0.990 | Das, Tabla 11.17, cálculo manual |
+| Zapata de 2.05 × 2.05 m con sismo, D − 0.7E: PD = 600, PE = 100 kN, ME = 150 kN·m | N = 656.1 kN, q_max = 229.2 kPa | Cálculo manual |
+| Zapata de 2 × 2 m con la base despegada (0.9D + E) | Presión neta en equilibrio con la columna; M superior = w l²/2 = 8.64 kN·m/m; Mu = 77.3 kN·m | Cálculo manual |
 | Zapata medianera con viga de contrapeso, PD = 300, PL = 150 kN, s = 5 m, q_adm = 200 kPa | Descarga P e/(s − e), Mu = Pu e y voladizos con la reacción R | Cálculo manual (equilibrio) |
 | Zapata combinada, 600 y 900 kN a 4.5 m | L = 5.80 m; Mu entre columnas 768 kN·m y en el voladizo 139.7 kN·m | Cálculo manual |
 | Zapata combinada de 837 y 1366 kN (mayoradas) a 4.6 m | L = 6.196 m; V y M en seis secciones con diferencia < 0.02 | Bowles, ejemplo 9-1 |
@@ -553,7 +556,8 @@ utilidades_app.py        tabla de estratos, colores y tablas de resultados comun
 - `d` es el promedio de las dos capas de refuerzo.
 - `disenar_zapata` es para columna centrada. Las medianeras, esquineras y combinadas tienen sus funciones (`disenar_medianera`, `disenar_combinada`), con `q_adm` o con `perfil=` (capacidad portante del área efectiva y asentamientos); la zapata medianera se diseña sin la ayuda de la viga de contrapeso (conservador).
 - Los asentamientos solo se calculan con `perfil=`: inmediato si los estratos de la zona de influencia tienen `E`, y por consolidación si hay estratos con `Cc`. Se usa la presión de servicio q = P/(B·L) + γ_prom·Df y se verifican contra `Opciones(asentamiento_max=...)` si se da. No hay asentamiento diferencial entre zapatas.
-- **Todavía no se verifican** las solicitaciones sísmicas o de vigas de amarre.
+- **Sismo en zapatas:** solo en la zapata aislada (las medianeras, combinadas y dados rechazan las cargas E). El usuario da las fuerzas reducidas en la base de la zapata. No se revisa el deslizamiento por el cortante en la base, no se diseña el levantamiento de la columna y el peso estabilizante no descuenta la subpresión. El contacto mínimo con sismo (50 %) es un criterio del diseñador.
+- **Todavía no se verifican** las vigas de amarre.
 - **Muros:** relleno drenado por defecto (H.6.5 pide drenes y filtros); con agua (`Relleno(hw=...)`) se suman su empuje y la subpresión, con el agua delante del muro al nivel de la base. Estratos horizontales bajo la base y empuje activo. El deslizamiento se verifica sin el empuje pasivo (H.6.7 b); el FS con pasivo solo se informa. La sobrecarga sobre el talón no se cuenta como estabilizante. En el muro de gravedad no se cuenta el suelo sobre la cara trasera. La estabilidad general (círculos bajo la base) supone la fundación uniforme hasta una profundidad H. El dentellón aporta solo el pasivo entre la base y su punta. El despiece no incluye desperdicio ni juntas.
 - **Pantallas:** arena detrás y, bajo el fondo, la misma arena o arcilla con φ = 0; sin sobrecargas, soporte fijo ni varias filas de anclas. Con el agua a distinto nivel, la pérdida de presión es uniforme a lo largo de la pantalla. Las curvas de Rowe se leyeron de las figuras de Das.
 - **Taludes:** nivel freático horizontal o línea piezométrica dada por el usuario, o embalse sobre el terreno (sin presión hidrodinámica con sismo); la probabilidad de falla usa el círculo crítico de los valores medios y no tiene variabilidad espacial; sobrecargas solo en la corona; sismo con kh, sin coeficiente vertical ni exceso de presión de poros.
@@ -573,6 +577,7 @@ Esta herramienta es de apoyo académico y profesional. Los resultados deben ser 
 - [x] Cuadro de varias zapatas de un proyecto
 - [x] Unidades tonf y kgf/cm²
 - [x] Aplastamiento en la base de la columna
+- [x] Sismo en la zapata aislada
 - [x] Asentamientos elásticos (Schmertmann) y por consolidación, con tiempo
 - [x] Asentamientos dentro del diseño de la zapata y en la app
 - [x] Presión trapezoidal real en el diseño a flexión y cortante

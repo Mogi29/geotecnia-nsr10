@@ -22,11 +22,13 @@ texto del reglamento.
 | H.7.4.5 | Evaluación con métodos determinísticos o probabilísticos reconocidos internacionalmente, con amax, Mw y la resistencia a la penetración; amax de la microzonificación o de un estudio de respuesta de sitio | Licuación |
 | H.10.2.2.2 | Se puede suponer que no hay amenaza de licuación si (N1)60 ≥ 30 bajo el nivel freático, el contenido de arcilla pasa de 20 % o el nivel freático está a 15 m o más bajo la superficie (10 m bajo el cimiento más profundo) | Licuación |
 
-#### Título B, cargas
+#### Títulos A y B, cargas
 
 | Numeral | Contenido |
 |---|---|
-| B.2.4.2 | Combinaciones de carga mayoradas: B.2.4-2 (1.2D + 1.6L + 1.6H ...) y B.2.4-7 (0.9D + 1.0E + 1.6H) |
+| A.3.7.2 | Fuerzas sísmicas en la cimentación: B.2.4 con E reducida para el concreto, y B.2.3 para los esfuerzos sobre el suelo |
+| B.2.3.1 | Combinaciones de esfuerzos de trabajo con sismo: B.2.3-6 (D + 0.7E), B.2.3-8 (D + 0.75(0.7E) + 0.75L) y B.2.3-10 (0.6D + 0.7E) |
+| B.2.4.2 | Combinaciones de carga mayoradas: B.2.4-2 (1.2D + 1.6L + 1.6H ...), B.2.4-5 (1.2D + 1.0E + 1.0L) y B.2.4-7 (0.9D + 1.0E + 1.6H) |
 | B.2.4.2.5 | H incluye las cargas debidas al peso y presión del suelo |
 
 #### Título C, concreto estructural
@@ -59,6 +61,7 @@ texto del reglamento.
 | C.15.11.4 | Flexocompresión del pilote con el momento del método de resortes |
 | Tabla C.15.11-1 | Cuantía, longitud del refuerzo y estribos mínimos de pilotes vaciados en sitio (DMI, DMO y DES) |
 | C.15.11.5.4 | Pilotes prefabricados de concreto reforzado: cuantía 0.01, estribos y $f'_c$ de 21 MPa antes del hincado; espiral en DES |
+| C.22.5.1, C.22.4.7 y C.9.3.5 | Flexión del concreto simple: cara superior de la zapata donde el sismo despega la base |
 | C.21.12.4.4 | DES: confinamiento del pilote en los 5D superiores, no menos de 1.8 m bajo el dado |
 
 Los factores de seguridad mínimos se pueden cambiar en cada módulo, por ejemplo

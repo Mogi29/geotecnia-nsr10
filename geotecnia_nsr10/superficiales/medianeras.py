@@ -276,6 +276,7 @@ def disenar_medianera(cargas: Cargas, columna: Columna, q_adm: Optional[float] =
     ejes = ("x", "y") if posicion == "esquinera" else ("x",)
     ejes_viga = ejes if separacion else ()
     capacidad = presion_efectiva(q_adm, perfil, FS, op)
+    cargas.exigir_sin_sismo()
     P, Mx, My = cargas.servicio()
     if P <= 0:
         raise ValueError("La carga axial de servicio debe ser positiva")

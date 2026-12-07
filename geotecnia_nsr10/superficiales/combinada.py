@@ -138,6 +138,8 @@ def disenar_combinada(cargas: tuple[Cargas, Cargas], columnas: tuple[Columna, Co
         raise ValueError("Las columnas se tocan: aumente la separación")
     if any(c.MyD or c.MyL for c in cargas):
         raise ValueError("La zapata combinada no incluye momentos en la dirección corta (My)")
+    for c in cargas:
+        c.exigir_sin_sismo()
     capacidad = presion_efectiva(q_adm, perfil, FS, op)
     (P1, M1, _), (P2, M2, _) = (c.servicio() for c in cargas)
     if P1 <= 0 or P2 <= 0:

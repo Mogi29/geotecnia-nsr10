@@ -155,3 +155,12 @@ def test_opciones_de_la_pagina(pagina, cuadro, datos):
     assert estado["activo"] == cuadro
     # un "no cumple" se muestra con st.error y es un resultado válido
     assert not [e.value for e in at.error if "no cumple" not in e.value.lower() and "mínimo" not in e.value]
+
+
+def test_zapata_con_sismo():
+    at = AppTest.from_file(str(PAGINAS / "zapatas.py"), default_timeout=120).run()
+    at = next(b for b in at.button if b.key == "zapatas_cuadro_cargas").click().run()
+    at = next(n for n in at.number_input if n.label == "MxE [kN·m]").set_value(250.0).run()
+    at = next(b for b in at.button if b.key == "zapatas_cuadro_dimensionamiento").click().run()
+    assert not at.exception and not at.error
+    assert "D+0.7E" in list(at.dataframe[-1].value["Combinación"])

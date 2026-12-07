@@ -32,10 +32,11 @@ ESTRATOS_INICIALES = pd.DataFrame([
 ], columns=list(COLUMNAS))
 
 VARIAS = pd.DataFrame([
-    ["Z-1", 0.40, 0.40, 600.0, 300.0, 0.0, 0.0, 0.0, 0.0],
-    ["Z-2", 0.40, 0.40, 450.0, 200.0, 30.0, 15.0, 0.0, 0.0],
-    ["Z-3", 0.30, 0.50, 300.0, 120.0, 0.0, 0.0, 20.0, 10.0],
-], columns=["Zapata", "c1 [m]", "c2 [m]", "PD [kN]", "PL [kN]", "MxD [kN·m]", "MxL [kN·m]", "MyD [kN·m]", "MyL [kN·m]"])
+    ["Z-1", 0.40, 0.40, 600.0, 300.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ["Z-2", 0.40, 0.40, 450.0, 200.0, 30.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ["Z-3", 0.30, 0.50, 300.0, 120.0, 0.0, 0.0, 20.0, 10.0, 0.0, 0.0, 0.0],
+], columns=["Zapata", "c1 [m]", "c2 [m]", "PD [kN]", "PL [kN]", "MxD [kN·m]", "MxL [kN·m]", "MyD [kN·m]", "MyL [kN·m]",
+            "PE [kN]", "MxE [kN·m]", "MyE [kN·m]"])
 
 CUADROS = [
     Cuadro("proyecto", "Proyecto", ":material/description:", 0),
@@ -71,6 +72,13 @@ CONFIGURACION = [
                 "menos de 100 se acepta que parte de la base se despegue (excentricidad grande) si el área en "
                 "contacto es al menos ese porcentaje; la presión máxima se calcula sin tracción en el suelo. Es "
                 "un criterio del diseñador."}),
+    Opcion("FS_sismo", "Factor de seguridad con sismo", st.number_input, {
+        "min_value": 1.0, "step": 0.1,
+        "help": "Sobre la capacidad última, cuando se calcula. NSR-10 Tabla H.4.7-1: 1.5 con el sismo de diseño."}),
+    Opcion("contacto_sismo_pct", "Contacto mínimo con sismo [%]", st.number_input, {
+        "min_value": 10.0, "max_value": 100.0, "step": 5.0,
+        "help": "Parte de la base que debe seguir en contacto con el suelo en las combinaciones con sismo. Es un "
+                "criterio del diseñador."}),
     Opcion("s_max_mm", "Asentamiento máximo [mm] (0 = no verificar)", st.number_input, {
         "min_value": 0.0, "step": 5.0, "help": "Asentamiento total admisible de la zapata (solo con perfil)."}),
     Opcion("ajustar_s", "Agrandar la zapata hasta cumplir el asentamiento", st.checkbox, {
@@ -85,6 +93,7 @@ f = Flujo("zapatas", CUADROS, comun={
     "hay_nf": True, "nf": 2.5,
     "Df": 1.5, "rel": 1.0, "c1": 0.40, "c2": 0.40, "fc": 21.0, "fy": 420.0,
     "PD": 600.0, "PL": 300.0, "MxD": 0.0, "MxL": 0.0, "MyD": 0.0, "MyL": 0.0, "varias": VARIAS,
+    "PE": 0.0, "MxE": 0.0, "MyE": 0.0, "FS_sismo": 1.5, "contacto_sismo_pct": 50.0, "q_adm_sismo": None,
 })
 
 # ---------------------------------------------------------------------------
@@ -108,6 +117,9 @@ with f.cuadro:
         if modo == MODO_Q_ADM:
             f.widget(st.number_input, "q_adm", "q_adm [kPa]", min_value=10.0, step=10.0,
                      help="Presión admisible bruta recomendada por el estudio de suelos.")
+            f.widget(st.number_input, "q_adm_sismo", "q_adm con sismo [kPa]", min_value=10.0, step=10.0,
+                     placeholder="la misma q_adm",
+                     help="La que dé el estudio de suelos para las combinaciones con sismo. Vacío: la misma q_adm.")
         elif modo == MODO_HOMOGENEO:
             c1, c2, c3 = st.columns(3)
             f.widget(c1.number_input, "c", "c [kPa]", min_value=0.0,
@@ -182,6 +194,13 @@ with f.cuadro:
         f.widget(c1.number_input, "MyD", "MyD [kN·m] (excentricidad en y)",
                  help="Momento de carga muerta que produce excentricidad en y: ey = My / P.")
         f.widget(c2.number_input, "MyL", "MyL [kN·m]", help="Momento de carga viva en la dirección y.")
+        st.markdown("**Sismo E**")
+        st.caption("Fuerzas sísmicas reducidas de diseño (ya divididas por R), en la base de la zapata: el momento incluye "
+                   "el cortante por la altura de la zapata. Se revisan los dos sentidos. En cero, no se revisa el sismo.")
+        c1, c2, c3 = st.columns(3)
+        f.widget(c1.number_input, "PE", "PE [kN]", step=10.0, help="Carga axial de sismo en la columna.")
+        f.widget(c2.number_input, "MxE", "MxE [kN·m]", step=10.0, help="Momento de sismo que produce excentricidad en x.")
+        f.widget(c3.number_input, "MyE", "MyE [kN·m]", step=10.0, help="Momento de sismo que produce excentricidad en y.")
 
     elif f.activo == "varias":
         encabezado("Varias zapatas", "zapatas")
@@ -209,9 +228,10 @@ try:
         materiales=Materiales(fc=d.fc, fy=d.fy),
         opciones=Opciones(ajustar_asentamiento=d.ajustar_s, Df=d.Df, relacion_LB=d.rel,
                           asentamiento_max=d.s_max_mm / 1000 if d.s_max_mm > 0 else None,
-                          contacto_min=d.contacto_pct / 100 if d.contacto_pct < 100 else None),
+                          contacto_min=d.contacto_pct / 100 if d.contacto_pct < 100 else None,
+                          FS_sismo=d.FS_sismo, q_adm_sismo=d.q_adm_sismo, contacto_min_sismo=d.contacto_sismo_pct / 100),
     )
-    cargas, columna = Cargas(d.PD, d.PL, d.MxD, d.MxL, d.MyD, d.MyL), Columna(d.c1, d.c2)
+    cargas, columna = Cargas(d.PD, d.PL, d.MxD, d.MxL, d.MyD, d.MyL, d.PE, d.MxE, d.MyE), Columna(d.c1, d.c2)
     if d.tarea == "Diseñar":
         r = disenar_zapata(cargas, columna, **datos)
     else:
@@ -431,6 +451,17 @@ if f.activo in RESULTADOS:
                     if not r.planta["cumple"]:
                         st.error("La presión de servicio, el contacto con el suelo o la altura mínima no cumple.")
             st.caption(texto_transferencia(r.transferencia) + ".")
+            if r.sismo:
+                st.markdown("**Suelo con sismo (A.3.7.2 b)**")
+                mostrar_tabla([{"Combinación": x["combinacion"], "N [kN]": x["N"], "q_max [kPa]": x["q_max"],
+                                "q_adm [kPa]": r.sismo["q_adm"], "Contacto [%]": 100 * x["contacto"],
+                                "Cumple": "sí" if x["cumple"] else "no"} for x in r.sismo["filas"]],
+                              {"N [kN]": 1, "q_max [kPa]": 1, "q_adm [kPa]": 1, "Contacto [%]": 0})
+                for aviso in r.avisos:
+                    if "sismo" in aviso or "sísmico" in aviso:
+                        st.warning(aviso)
+            else:
+                st.caption("Sin cargas de sismo: la zapata no tiene verificación sísmica.")
 
         elif f.activo == "despiece":
             encabezado("Despiece y cantidades", "zapatas")

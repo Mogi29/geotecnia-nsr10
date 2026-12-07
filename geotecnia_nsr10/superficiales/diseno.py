@@ -10,13 +10,14 @@ Flujo:
 5. Con un perfil de suelo: asentamiento inmediato (si los estratos tienen E)
    y por consolidación (si hay estratos con Cc), con la presión de servicio
    q = P/(B L) + gamma_prom Df, y verificación contra opciones.asentamiento_max.
-
-Simplificación conservadora: cuando hay momentos, el diseño estructural usa
-la presión última máxima como si fuera uniforme en toda la zapata.
+6. Con cargas de sismo (Cargas.PE, MxE, MyE): el suelo se revisa con las
+   combinaciones de esfuerzos de trabajo (A.3.7.2 b y B.2.3) y la zapata crece
+   hasta cumplir; el concreto suma 1.2D + 1.0L + 1.0E y 0.9D + 1.0E (B.2.4).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -29,7 +30,11 @@ from .dimensionamiento import dimensionar_planta, plano_presiones, presiones_sue
 
 @dataclass
 class Cargas:
-    """Cargas de la columna en kN y kN·m (muerta D y viva L)."""
+    """Cargas de la columna en kN y kN·m (muerta D, viva L y sismo E).
+
+    E son las fuerzas sísmicas reducidas de diseño (ya divididas por R, A.3.7.2),
+    en la base de la zapata: el momento incluye el del cortante por la altura h.
+    El signo no importa: se revisan los dos sentidos."""
 
     PD: float
     PL: float
@@ -37,6 +42,42 @@ class Cargas:
     MxL: float = 0.0
     MyD: float = 0.0
     MyL: float = 0.0
+    PE: float = 0.0
+    MxE: float = 0.0
+    MyE: float = 0.0
+
+    @property
+    def hay_sismo(self) -> bool:
+        return any((self.PE, self.MxE, self.MyE))
+
+    def exigir_sin_sismo(self):
+        if self.hay_sismo:
+            raise ValueError("Las cargas de sismo solo se usan en la zapata aislada")
+
+    def _con_sismo(self, factores) -> dict:
+        """{nombre: (P, Mx, My, factor de D)}, con PE en los dos sentidos. Los momentos de
+        sismo se suman a los de D y L: en una zapata centrada el otro sentido es menos exigente."""
+        r = {}
+        for nombre, fD, fL, fE in factores if self.hay_sismo else ():
+            Mx, My = fD * self.MxD + fL * self.MxL, fD * self.MyD + fL * self.MyL
+            for signo in (1, -1) if self.PE else (1,):
+                r[f"{nombre}{'+' if signo > 0 else '-'}{'' if fE == 1 else f'{fE:g}'}E"] = (
+                    fD * self.PD + fL * self.PL + signo * fE * abs(self.PE),
+                    Mx + math.copysign(fE * abs(self.MxE), Mx), My + math.copysign(fE * abs(self.MyE), My), fD)
+        return r
+
+    def sismo_suelo(self) -> dict:
+        """B.2.3-6, B.2.3-8 y B.2.3-10, para los esfuerzos sobre el suelo (A.3.7.2 b)."""
+        return self._con_sismo((("D", 1, 0, 0.7), ("D+0.75L", 1, 0.75, 0.525), ("0.6D", 0.6, 0, 0.7)))
+
+    def sismo_ultimas(self) -> dict:
+        """B.2.4-5 y B.2.4-7, para el diseño del concreto."""
+        r = self._con_sismo((("1.2D+1.0L", 1.2, 1, 1), ("0.9D", 0.9, 0, 1)))
+        for nombre, (Pu, *_) in r.items():
+            if Pu <= 0:
+                raise ValueError(f"El sismo levanta la columna ({nombre}: Pu = {Pu:.0f} kN). La zapata aislada no se "
+                                 "diseña para levantamiento (C.21.12.2.4)")
+        return r
 
     def servicio(self):
         return self.PD + self.PL, self.MxD + self.MxL, self.MyD + self.MyL
@@ -76,6 +117,9 @@ class Opciones:
     # resultante en el núcleo (q_min >= 0). Es un criterio del diseñador.
     contacto_min: Optional[float] = None
     ajustar_asentamiento: bool = False  # agranda la zapata hasta cumplir asentamiento_max
+    FS_sismo: float = 1.5  # Tabla H.4.7-1, con `suelo` o `perfil`
+    q_adm_sismo: Optional[float] = None  # [kPa], con `q_adm`; None usa la misma q_adm
+    contacto_min_sismo: float = 0.5  # criterio del diseñador, como contacto_min
 
 
 def texto_geotecnia(g: Optional[dict], a: Optional[dict]) -> list[str]:
@@ -135,6 +179,7 @@ class ResultadoZapata:
     avisos: list = field(default_factory=list)
     asentamientos: Optional[dict] = None
     transferencia: Optional[dict] = None
+    sismo: Optional[dict] = None
 
     @property
     def cumple(self) -> bool:
@@ -146,11 +191,27 @@ class ResultadoZapata:
             chequeos.append(self.planta)
         if self.transferencia:
             chequeos.append(self.transferencia)
+        if self.sismo:
+            chequeos += [self.sismo, self.sismo["superior"]]
         return all(c["cumple"] for c in chequeos)
 
     def tabla_despiece(self) -> str:
         """Cartilla de hierros en texto."""
         return despiece.tabla_despiece(self.despiece, self.cantidades)
+
+    def _texto_sismo(self) -> list[str]:
+        if not self.sismo:
+            return []
+        s, sup = self.sismo, self.sismo["superior"]
+        lineas = [f"Sismo en el suelo (A.3.7.2 b, B.2.3), con el peso de la zapata y del relleno: q_adm = {s['q_adm']:.1f} "
+                  f"kPa, contacto mínimo {100 * s['contacto_min']:.0f} %"]
+        for x in s["filas"]:
+            q = "la resultante cae fuera de la zapata" if x["q_max"] is None else (
+                f"q_max = {x['q_max']:.1f} kPa, contacto {100 * x['contacto']:.0f} %")
+            lineas.append(f"  {x['combinacion']}: N = {x['N']:.1f} kN, {q} -> {'cumple' if x['cumple'] else 'NO CUMPLE'}")
+        lineas.append(f"Cara superior donde la base se despega, sin refuerzo (C.22.5.1): Mu = {sup['Mu']:.1f} kN·m/m, "
+                      f"phiMn = {sup['phiMn']:.1f} kN·m/m -> {'cumple' if sup['cumple'] else 'NO CUMPLE'}")
+        return lineas
 
     def resumen(self) -> str:
         def ref(r):
@@ -167,6 +228,7 @@ class ResultadoZapata:
             f"q_min = {self.planta['q_min']:.1f} kPa"
             + (f"; contacto parcial en el {100 * self.planta['contacto']:.0f} % del área"
                if self.planta.get("contacto", 1.0) < 1 else ""),
+            *self._texto_sismo(),
             f"Presión última ({self.combinacion}): qu = {self.qu:.1f} kPa",
             f"Punzonamiento: Vu = {p['Vu']:.1f} kN, phiVc = {p['phiVc']:.1f} kN ({p['relacion']:.2f})"
             + (f"; con transferencia de momento (C.11.11.7): vu = {p['vu']:.0f} kPa <= phi vn = "
@@ -199,36 +261,66 @@ class ResultadoZapata:
         return "\n".join(lineas)
 
 
-def _presion_ultima(cargas: Cargas, B: float, L: float):
-    mejor = None
-    for nombre, (Pu, Mux, Muy) in cargas.combinaciones_ultimas().items():
-        qmax, _, _ = presiones_suelo(Pu, Mux, Muy, B, L)  # sin tracción si la resultante sale del núcleo
-        if mejor is None or qmax > mejor[1]:
-            mejor = (nombre, qmax)
-    return mejor
+def _planos_ultimos(cargas: Cargas, B: float, L: float, op: Opciones) -> dict:
+    """{combinación: (Pu, Mux, Muy, plano de presiones)} de las combinaciones mayoradas, sin tracción en el suelo.
+
+    Con sismo la base se puede despegar, y entonces el peso w de la zapata y del relleno no se
+    cancela: el plano se calcula con ese peso, que va como cuarto término y _integrar lo resta."""
+    r = {nombre: (Pu, Mux, Muy, plano_presiones(Pu, Mux, Muy, B, L))
+         for nombre, (Pu, Mux, Muy) in cargas.combinaciones_ultimas().items()}
+    for nombre, (Pu, Mux, Muy, fD) in cargas.sismo_ultimas().items():
+        w = fD * op.gamma_prom * op.Df
+        r[nombre] = (Pu, Mux, Muy, (*plano_presiones(Pu + w * B * L, Mux, Muy, B, L), w))
+    return r
 
 
-def _planos_ultimos(cargas: Cargas, B: float, L: float) -> list[tuple]:
-    """(Pu, Mux, Muy, plano de presiones) de cada combinación mayorada, sin tracción en el suelo."""
-    return [(Pu, Mux, Muy, plano_presiones(Pu, Mux, Muy, B, L))
-            for Pu, Mux, Muy in cargas.combinaciones_ultimas().values()]
+def _presion_ultima(planos: dict, B: float, L: float) -> tuple[str, float]:
+    """Combinación con la mayor presión última neta, y esa presión."""
+    def q_max(plano):
+        a, b, c, w = (*plano, 0.0)[:4]
+        return a + abs(b) * B / 2 + abs(c) * L / 2 - w
+    return max(((nombre, q_max(p[3])) for nombre, p in planos.items()), key=lambda x: x[1])
+
+
+def _q_adm_sismo(geo: Optional[dict], q_adm: Optional[float], op: Opciones) -> float:
+    return geo["qu"] / op.FS_sismo if geo else op.q_adm_sismo or q_adm
+
+
+def _revisar_sismo(cargas: Cargas, B: float, L: float, op: Opciones, q_adm: float) -> Optional[dict]:
+    """Presiones totales sobre el suelo con sismo (A.3.7.2 b), con el peso de la zapata y del relleno."""
+    if not cargas.hay_sismo:
+        return None
+    peso = op.gamma_prom * op.Df * B * L
+    filas = []
+    for nombre, (P, Mx, My, fD) in cargas.sismo_suelo().items():
+        N = P + fD * peso
+        q, contacto = None, 0.0
+        if abs(Mx) < N * B / 2 and abs(My) < N * L / 2:
+            q, _, contacto = presiones_suelo(N, Mx, My, B, L)
+        filas.append({"combinacion": nombre, "N": N, "q_max": q, "contacto": contacto,
+                      "cumple": q is not None and q <= q_adm + 1e-9 and contacto >= op.contacto_min_sismo - 1e-9})
+    # las combinaciones mayoradas también necesitan la resultante dentro de la base
+    dentro = all(abs(Mx) < (Pu + fD * peso) * B / 2 and abs(My) < (Pu + fD * peso) * L / 2
+                 for Pu, Mx, My, fD in cargas.sismo_ultimas().values())
+    return {"filas": filas, "q_adm": q_adm, "contacto_min": op.contacto_min_sismo,
+            "cumple": dentro and all(x["cumple"] for x in filas)}
 
 
 def _integrar(plano, x1, x2, y1, y2, brazo=None, n=40) -> float:
-    """Integral de q = max(0, a + b x + c y) (por el brazo, si se da) sobre el
+    """Integral de q = max(0, a + b x + c y) - w (por el brazo, si se da) sobre el
     rectángulo [x1, x2] x [y1, y2], con el punto medio en n x n celdas (exacta
     donde todo el rectángulo está comprimido)."""
     if x2 <= x1 or y2 <= y1:
         return 0.0
-    a, b, c = plano
+    a, b, c, w = (*plano, 0.0)[:4]
     dx, dy = (x2 - x1) / n, (y2 - y1) / n
     total = 0.0
     for i in range(n):
         x = x1 + (i + 0.5) * dx
         for j in range(n):
             y = y1 + (j + 0.5) * dy
-            q = a + b * x + c * y
-            if q > 0:
+            q = max(a + b * x + c * y, 0.0) - w
+            if q:
                 total += q * (brazo(x, y) if brazo else 1.0)
     return total * dx * dy
 
@@ -238,15 +330,17 @@ def _solicitaciones(planos, B, L, c1, c2, d) -> dict:
     de las combinaciones y de los dos lados de la columna)."""
     b1, b2 = c1 + d, c2 + d
     xs, ys = c1 / 2 + d, c2 / 2 + d  # secciones de cortante a d de la cara
-    s = {"pz": 0.0, "vx": 0.0, "vy": 0.0, "mx": 0.0, "my": 0.0}
+    s = {"pz": 0.0, "vx": 0.0, "vy": 0.0, "mx": 0.0, "my": 0.0, "ms": 0.0}
     for Pu, *_, p in planos:
         s["pz"] = max(s["pz"], Pu - _integrar(p, -b1 / 2, b1 / 2, -b2 / 2, b2 / 2))
         s["vx"] = max(s["vx"], _integrar(p, xs, B / 2, -L / 2, L / 2), _integrar(p, -B / 2, -xs, -L / 2, L / 2))
         s["vy"] = max(s["vy"], _integrar(p, -B / 2, B / 2, ys, L / 2), _integrar(p, -B / 2, B / 2, -L / 2, -ys))
-        s["mx"] = max(s["mx"], _integrar(p, c1 / 2, B / 2, -L / 2, L / 2, lambda x, y: x - c1 / 2),
-                      _integrar(p, -B / 2, -c1 / 2, -L / 2, L / 2, lambda x, y: -c1 / 2 - x))
-        s["my"] = max(s["my"], _integrar(p, -B / 2, B / 2, c2 / 2, L / 2, lambda x, y: y - c2 / 2),
-                      _integrar(p, -B / 2, B / 2, -L / 2, -c2 / 2, lambda x, y: -c2 / 2 - y))
+        mx = (_integrar(p, c1 / 2, B / 2, -L / 2, L / 2, lambda x, y: x - c1 / 2),
+              _integrar(p, -B / 2, -c1 / 2, -L / 2, L / 2, lambda x, y: -c1 / 2 - x))
+        my = (_integrar(p, -B / 2, B / 2, c2 / 2, L / 2, lambda x, y: y - c2 / 2),
+              _integrar(p, -B / 2, B / 2, -L / 2, -c2 / 2, lambda x, y: -c2 / 2 - y))
+        s["mx"], s["my"] = max(s["mx"], *mx), max(s["my"], *my)
+        s["ms"] = max(s["ms"], -min(mx) / L, -min(my) / B)  # tracción arriba, por metro de ancho
     return s
 
 
@@ -276,7 +370,10 @@ def _chequear(h, db, B, L, col, mat, op, planos):
                                          mat.fc, mat.lam)
     fx = concreto.acero_flexion(s["mx"], L, d, h, mat.fc, mat.fy)
     fy = concreto.acero_flexion(s["my"], B, d, h, mat.fc, mat.fy)
-    return d, pz, vx, vy, fx, fy
+    # C.22.5.1 con phi = 0.60 (C.9.3.5) y h - 50 mm (C.22.4.7)
+    phiMn = 0.60 * 0.42 * mat.lam * math.sqrt(mat.fc) * 1000 * (h - 0.05) ** 2 / 6
+    sup = {"Mu": s["ms"], "phiMn": phiMn, "cumple": s["ms"] <= phiMn}
+    return d, pz, vx, vy, fx, fy, sup
 
 
 def disenar_zapata(
@@ -327,6 +424,14 @@ def disenar_zapata(
                     perfil.profundidad_total:
                 break
             B, L, agrandada = round(B + 0.05, 3), round(L + 0.05 * opciones.relacion_LB, 3), True
+    crecio_sismo = False
+    while cargas.hay_sismo:
+        geo = calcular_capacidad(B, L) if q_adm is None else None
+        if _revisar_sismo(cargas, B, L, opciones, _q_adm_sismo(geo, q_adm, opciones))["cumple"]:
+            break
+        if max(B, L) >= 10.0 - 1e-9:
+            raise ValueError("No se encontró una zapata de hasta 10 m que cumpla con sismo")
+        B, L, crecio_sismo = round(B + 0.05, 3), round(L + 0.05 * opciones.relacion_LB, 3), True
     # Si las barras de un lado no alcanzan a anclarse ni con gancho, se agranda
     # ese lado 5 cm y se repite el diseño estructural.
     crecio = False
@@ -341,7 +446,7 @@ def disenar_zapata(
         if "Y" in lados:
             L = round(L + 0.05, 3)
     geo = calcular_capacidad(B, L) if q_adm is None else None
-    if crecio or agrandada:
+    if crecio or agrandada or crecio_sismo:
         q_max, q_min, contacto = presiones_suelo(P, Mx, My, B, L)
         planta.update(B=B, L=L, q_max=q_max, q_min=q_min, contacto=contacto)
         if geo:
@@ -351,12 +456,14 @@ def disenar_zapata(
     if agrandada:
         avisos.append("El asentamiento definió el tamaño: la zapata se agrandó hasta cumplir el máximo o hasta donde "
                       "llega el perfil.")
+    if crecio_sismo:
+        avisos.append("El sismo definió el tamaño de la zapata (A.3.7.2 b).")
     if crecio:
         avisos.append("Se agrandó la zapata para que el refuerzo alcance a anclarse (C.12.2.2 y C.12.5.2).")
-    return _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos)
+    return _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos, _q_adm_sismo(geo, q_adm, opciones))
 
 
-def _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos) -> ResultadoZapata:
+def _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos, q_sismo) -> ResultadoZapata:
     """Avisos comunes, asentamientos y resultado, para diseño y revisión."""
     P, Mx, My = cargas.servicio()
     if Mx or My:
@@ -371,6 +478,14 @@ def _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos) -> Result
     if any(not f["anclaje"]["cumple"] for f in e["filas"]):
         avisos.append("Anclaje insuficiente: usar barras de menor diámetro o aumentar la zapata.")
 
+    sismo = _revisar_sismo(cargas, B, L, opciones, q_sismo)
+    if sismo:
+        sismo["superior"] = e["superior"]
+        avisos.append("El cortante sísmico en la base (deslizamiento) no se revisa. En DES, el refuerzo de la columna se "
+                      "desarrolla a tracción dentro de la zapata (C.21.12.2.1).")
+        if perfil is not None and perfil.nivel_freatico is not None and perfil.nivel_freatico < opciones.Df:
+            avisos.append("El nivel freático está sobre la base: el peso que estabiliza con sismo no descuenta la subpresión.")
+
     asent = None
     if perfil is not None:
         asent, avisos_asent = _asentamientos(perfil, P, B, L, opciones)
@@ -380,7 +495,7 @@ def _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos) -> Result
                            qu=e["qu"], punzonamiento=e["pz"], cortante_x=e["vx"], cortante_y=e["vy"],
                            flexion_x=e["fx"], flexion_y=e["fy"], refuerzo_x=e["rx"], refuerzo_y=e["ry"],
                            banda=e["banda"], geotecnia=geo, despiece=e["filas"], cantidades=e["cant"],
-                           avisos=avisos, asentamientos=asent, transferencia=e["transferencia"])
+                           avisos=avisos, asentamientos=asent, transferencia=e["transferencia"], sismo=sismo)
 
 
 def revisar_zapata(cargas: Cargas, columna: Columna, B: float, L: float, h: float, refuerzo_x: tuple[str, int],
@@ -407,10 +522,11 @@ def revisar_zapata(cargas: Cargas, columna: Columna, B: float, L: float, h: floa
     planta = {"B": B, "L": L, "q_adm": qa, "q_ef": q_ef, "q_max": q_max, "q_min": q_min, "contacto": contacto,
               "cumple": q_max <= q_ef + 1e-9 and contacto >= (opciones.contacto_min or 1.0) - 1e-9}
     m, rec = materiales, opciones.recubrimiento
-    combinacion, qu = _presion_ultima(cargas, B, L)
-    planos = _planos_ultimos(cargas, B, L)
+    ultimas = _planos_ultimos(cargas, B, L, opciones)
+    combinacion, qu = _presion_ultima(ultimas, B, L)
+    planos = list(ultimas.values())
     db = max(barras.BARRAS[b][0] for b, _ in (refuerzo_x, refuerzo_y))
-    d, pz, vx, vy, fx, fy = _chequear(h, db, B, L, columna, m, opciones, planos)
+    d, pz, vx, vy, fx, fy, sup = _chequear(h, db, B, L, columna, m, opciones, planos)
     avisos = list(geo.get("avisos", [])) if geo else []
     if d < 0.15:
         avisos.append("La altura sobre el refuerzo inferior es menor que 150 mm (C.15.7).")
@@ -436,19 +552,19 @@ def revisar_zapata(cargas: Cargas, columna: Columna, B: float, L: float, h: floa
                                             h - rec - 2 * db, m.fc, m.fy, lam=m.lam)
     e = {"combinacion": combinacion, "qu": qu, "h": h, "d": d, "pz": pz, "vx": vx, "vy": vy, "fx": fx, "fy": fy,
          "rx": rx, "ry": ry, "banda": None, "filas": filas, "cant": despiece.cantidades(filas, B, L, h),
-         "transferencia": tb}
+         "transferencia": tb, "superior": sup}
     if abs(B - L) > 1e-6:
         avisos.append(f"Zapata rectangular: en la banda central de {min(B, L):.2f} m debe ir el "
                       f"{100 * concreto.fraccion_banda_central(B, L):.0f} % de las barras cortas (C.15.4.4.2).")
-    return _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos)
+    return _resultado(cargas, opciones, perfil, B, L, planta, geo, e, avisos, _q_adm_sismo(geo, q_adm, opciones))
 
 
 def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
     """Diseño estructural de una zapata de B x L: presión última, altura h,
     refuerzo, banda central y despiece."""
-    combinacion, qu = _presion_ultima(cargas, B, L)
-    planos = _planos_ultimos(cargas, B, L)
-
+    ultimas = _planos_ultimos(cargas, B, L, opciones)
+    combinacion, qu = _presion_ultima(ultimas, B, L)
+    planos = list(ultimas.values())
     Pu_max = max(Pu for Pu, *_ in planos)
     corto, largo = min(B, L), max(B, L)
     ancho_ext = (largo - corto) / 2
@@ -459,12 +575,12 @@ def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
     db = barras.BARRAS[opciones.barra_supuesta][0]
     h = opciones.h_inicial
     while h <= h_max + 1e-9:
-        d, pz, vx, vy, fx, fy = _chequear(h, db, B, L, columna, materiales, opciones, planos)
+        d, pz, vx, vy, fx, fy, sup = _chequear(h, db, B, L, columna, materiales, opciones, planos)
         tb = seccion_columna.transferencia_base(Pu_max, columna.c1, columna.c2, B, L, h,
                                                 h - opciones.recubrimiento - 2 * db, materiales.fc, materiales.fy,
                                                 lam=materiales.lam)
         ok = (d >= 0.15 and tb["cumple"] and pz["cumple"] and vx["cumple"] and vy["cumple"]
-              and fx["cumple"] and fy["cumple"])
+              and fx["cumple"] and fy["cumple"] and sup["cumple"])
         if ok:
             rx = barras.seleccionar_barras(fx["As"] * (aumento if B < L else 1.0), L, h, opciones.recubrimiento)
             ry = barras.seleccionar_barras(fy["As"] * (aumento if L < B else 1.0), B, h, opciones.recubrimiento)
@@ -506,7 +622,8 @@ def _estructura(cargas, columna, materiales, opciones, h_max, B, L) -> dict:
              + filas_direccion("Y", ry, L, columna.c2, L < B))
     cant = despiece.cantidades(filas, B, L, h)
     return {"combinacion": combinacion, "qu": qu, "h": h, "d": d, "pz": pz, "vx": vx, "vy": vy,
-            "fx": fx, "fy": fy, "rx": rx, "ry": ry, "banda": banda, "filas": filas, "cant": cant, "transferencia": tb}
+            "fx": fx, "fy": fy, "rx": rx, "ry": ry, "banda": banda, "filas": filas, "cant": cant, "transferencia": tb,
+            "superior": sup}
 
 
 def _asentamientos(perfil: PerfilSuelo, P: float, B: float, L: float, op: Opciones):

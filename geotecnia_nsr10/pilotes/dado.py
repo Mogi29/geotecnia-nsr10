@@ -84,6 +84,7 @@ def cargas_por_pilote(grupo: GrupoPilotes, cargas: Cargas, peso_dado: float = 0.
     """Cargas de servicio de cada pilote con el dado rígido: muerta D (con
     el peso del dado y del suelo sobre él) y viva L, cada una con sus
     momentos. Devuelve una fila por pilote con x, y, D, L y D + L [kN]."""
+    cargas.exigir_sin_sismo()
     D = cargas_en_pilotes(grupo, cargas.PD + peso_dado, cargas.MxD, cargas.MyD)
     Lv = cargas_en_pilotes(grupo, cargas.PL, cargas.MxL, cargas.MyL)
     return [{"pilote": i + 1, "x": x, "y": y, "D": d, "L": l, "servicio": d + l}
@@ -240,6 +241,7 @@ def disenar_dado(grupo: GrupoPilotes, columna: Columna, cargas: Cargas,
     empotramiento: cuánto entra la cabeza del pilote en el dado [m].
     barra_pilote: barra longitudinal del pilote, para revisar su anclaje.
     """
+    cargas.exigir_sin_sismo()
     mat = materiales if materiales is not None else Materiales()
     pil = grupo.pilote
     borde = pil.D if borde is None else borde
