@@ -13,7 +13,7 @@ from geotecnia_nsr10.estructural.barras import BARRAS
 from geotecnia_nsr10.estructural.columna import texto_transferencia
 from geotecnia_nsr10.suelo import PerfilSuelo
 from geotecnia_nsr10.superficiales import Cargas, Columna, Materiales, Opciones, ParametrosSuelo, disenar_zapata
-from geotecnia_nsr10.superficiales import disenar_viga_amarre, revisar_zapata, texto_amarre
+from geotecnia_nsr10.superficiales import disenar_viga_amarre, plano_zapata, revisar_zapata, texto_amarre
 from geotecnia_nsr10.superficiales.amarre import DIVISOR_LUZ
 from unidades_app import boton_excel, convertir_tabla, metrica
 from utilidades_app import (COLORES_ESTRATOS, COLUMNAS, config_estratos, dibujar_estratos, estratos_desde_tabla,
@@ -508,6 +508,15 @@ if f.activo in RESULTADOS:
             k3.metric("Cuantía [kg/m³]", f"{r.cantidades['cuantia_kg_m3']:.1f}")
 
             boton_excel({"Despiece": tabla_despiece(r)}, "despiece_zapata.xlsx", d.proyecto_autor, "zapatas_despiece_xlsx")
+            try:
+                plano = plano_zapata(r, columna, datos["materiales"], datos["opciones"], d.proyecto_nombre, d.proyecto_autor)
+            except ImportError:
+                st.caption("Para descargar el plano instale ezdxf (pip install ezdxf).")
+            else:
+                st.download_button("Descargar plano DXF", plano, "plano_zapata.dxf", "image/vnd.dxf",
+                                   icon=":material/architecture:", key="zapatas_plano_dxf",
+                                   help="Planta, corte, refuerzo y cartilla en una hoja A3, para AutoCAD. El proyecto y el "
+                                        "autor del rótulo son los del cuadro Proyecto.")
 
         else:
             encabezado("Memoria de cálculo", "zapatas")

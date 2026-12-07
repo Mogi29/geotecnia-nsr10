@@ -71,6 +71,7 @@ La interfaz web reúne los módulos en un menú lateral y trae una ayuda en tres
 | Vigas de amarre | 0.25 Aa P en tracción y compresión, dimensiones mínimas por disipación, refuerzo y estribos | NSR-10 A.3.6.4.2, C.15.13 y C.21.12.3 |
 | Peralte mínimo | d ≥ 15 cm | NSR-10 C.15.7 |
 | Anclaje del refuerzo | Barra recta si ld cabe desde la cara de la columna; si no, gancho a 90° (ldh, extensión 12db) | NSR-10 C.12.2.2, C.12.5.2, C.7.1.2, C.15.6 |
+| Plano DXF de la zapata aislada | Planta, corte, refuerzo, cartilla y notas en una hoja A3 a escala, para AutoCAD | `superficiales/plano.py` |
 | Despiece y cantidades | Cartilla de hierros (marca, cantidad, longitud, forma, peso), kg de acero, m³ de concreto y cuantía | Masa nominal NTC 2289 |
 
 La altura `h` se busca automáticamente: es la mínima, en múltiplos de 5 cm, que cumple todos los chequeos.
@@ -141,6 +142,16 @@ r = disenar_zapata(Cargas(600, 300), Columna(0.4, 0.4), perfil=arena, FS=3,
 ```
 Capacidad portante: q = 18.0 kPa, gamma_eq = 14.20 kN/m3, q_ult = 785.8 kPa, q_adm = 261.9 kPa (FS = 3)
 Nivel freático: NF a 1.00 m bajo la base, menos que B (caso II)
+```
+
+Con sismo, plano en DXF y viga de amarre (el plano necesita `ezdxf`, que viene con el extra `app`):
+
+```python
+from geotecnia_nsr10.superficiales import disenar_viga_amarre, plano_zapata, texto_amarre
+col = Columna(0.40, 0.40)
+r = disenar_zapata(Cargas(600, 300, PE=100, MxE=250), col, q_adm=250)
+open("plano_zapata.dxf", "wb").write(plano_zapata(r, col, proyecto="Bodega", autor="Ing. Pérez"))
+print(texto_amarre(disenar_viga_amarre(P=900, Aa=0.25, luz=6.0, b=0.30, h=0.30)))
 ```
 
 Más casos en [`ejemplos/ejemplo_basico.py`](ejemplos/ejemplo_basico.py).
@@ -559,6 +570,7 @@ utilidades_app.py        tabla de estratos, colores y tablas de resultados comun
 - `disenar_zapata` es para columna centrada. Las medianeras, esquineras y combinadas tienen sus funciones (`disenar_medianera`, `disenar_combinada`), con `q_adm` o con `perfil=` (capacidad portante del área efectiva y asentamientos); la zapata medianera se diseña sin la ayuda de la viga de contrapeso (conservador).
 - Los asentamientos solo se calculan con `perfil=`: inmediato si los estratos de la zona de influencia tienen `E`, y por consolidación si hay estratos con `Cc`. Se usa la presión de servicio q = P/(B·L) + γ_prom·Df y se verifican contra `Opciones(asentamiento_max=...)` si se da. No hay asentamiento diferencial entre zapatas.
 - **Sismo en zapatas:** solo en la zapata aislada (las medianeras, combinadas y dados rechazan las cargas E). El usuario da las fuerzas reducidas en la base de la zapata. No se revisa el deslizamiento por el cortante en la base, no se diseña el levantamiento de la columna y el peso estabilizante no descuenta la subpresión. El contacto mínimo con sismo (50 %) es un criterio del diseñador.
+- **Plano DXF:** solo de la zapata aislada. La cartilla no incluye las espigas ni el refuerzo de la columna, y el corte muestra solo la dirección x.
 - **Vigas de amarre:** solo fuerza axial, sin la flexión por asentamientos diferenciales ni la de las columnas. C.15.13 no fija una cuantía mínima: se usa 0.01 sobre la mitad del área (C.10.9.1 y C.10.8.4).
 - **Muros:** relleno drenado por defecto (H.6.5 pide drenes y filtros); con agua (`Relleno(hw=...)`) se suman su empuje y la subpresión, con el agua delante del muro al nivel de la base. Estratos horizontales bajo la base y empuje activo. El deslizamiento se verifica sin el empuje pasivo (H.6.7 b); el FS con pasivo solo se informa. La sobrecarga sobre el talón no se cuenta como estabilizante. En el muro de gravedad no se cuenta el suelo sobre la cara trasera. La estabilidad general (círculos bajo la base) supone la fundación uniforme hasta una profundidad H. El dentellón aporta solo el pasivo entre la base y su punta. El despiece no incluye desperdicio ni juntas.
 - **Pantallas:** arena detrás y, bajo el fondo, la misma arena o arcilla con φ = 0; sin sobrecargas, soporte fijo ni varias filas de anclas. Con el agua a distinto nivel, la pérdida de presión es uniforme a lo largo de la pantalla. Las curvas de Rowe se leyeron de las figuras de Das.
@@ -581,6 +593,7 @@ Esta herramienta es de apoyo académico y profesional. Los resultados deben ser 
 - [x] Aplastamiento en la base de la columna
 - [x] Sismo en la zapata aislada
 - [x] Vigas de amarre
+- [x] Plano DXF de la zapata aislada
 - [x] Asentamientos elásticos (Schmertmann) y por consolidación, con tiempo
 - [x] Asentamientos dentro del diseño de la zapata y en la app
 - [x] Presión trapezoidal real en el diseño a flexión y cortante

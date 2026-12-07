@@ -117,6 +117,13 @@ zapata dada en el cuadro Cimentación y hace los mismos chequeos sin cambiarla: 
 cortante, punzonamiento, acero dado contra el necesario, separación, anclaje y base de la
 columna.
 
+#### Plano DXF
+
+El cuadro Despiece y cantidades descarga un plano para AutoCAD: planta, corte A-A, refuerzo, cartilla y
+notas en una hoja A3. El modelo está en metros a tamaño real y la presentación A3 ya tiene
+la escala. El nombre del proyecto y el autor salen del cuadro Proyecto. Si la zapata no
+cumple o no tiene cargas de sismo, el plano lo dice.
+
 #### Viga de amarre (A.3.6.4.2 y C.15.13)
 
 Las zapatas se unen con vigas que resisten, en tracción y en compresión,

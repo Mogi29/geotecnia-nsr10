@@ -55,6 +55,8 @@ def test_el_sismo_agranda_la_zapata():
     sin, con = (disenar_zapata(Cargas(600, 300, PE=100, MxE=m), K, q_adm=250) for m in (0, 250))
     assert con.B > sin.B and con.cumple and con.h >= sin.h
     assert any("sismo definió el tamaño" in a for a in con.avisos)
+    rect = disenar_zapata(Cargas(900, 400, PE=50, MxE=200), K, q_adm=250, opciones=Opciones(relacion_LB=1.6))
+    assert rect.L * 20 == pytest.approx(round(rect.L * 20))  # L en múltiplos de 5 cm
     menor = revisar_zapata(Cargas(600, 300, PE=100, MxE=250), K, con.B - 0.05, con.L - 0.05, con.h, ("#6", 20), ("#6", 20),
                            q_adm=250)
     assert not menor.sismo["cumple"]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geotecnia-nsr10"
-version = "1.0.0"
+version = "1.1.0"
 description = "Diseño geotécnico según la NSR-10: zapatas aisladas, asentamientos, empujes, muros de contención, taludes, pilotes y grupos de pilotes"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,7 +15,7 @@ dependencies = []
 Repositorio = "https://github.com/Mogi29/geotecnia-nsr10"
 
 [project.optional-dependencies]
-app = ["streamlit>=1.30", "matplotlib>=3.7", "python-docx>=1.1", "openpyxl>=3.1"]
+app = ["streamlit>=1.30", "matplotlib>=3.7", "python-docx>=1.1", "openpyxl>=3.1", "ezdxf>=1.1"]
 dev = ["pytest>=7"]
 
 [tool.setuptools.packages.find]

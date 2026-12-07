@@ -25,7 +25,7 @@ from ..asentamientos import asentamiento_consolidacion, asentamiento_schmertmann
 from ..estructural import barras, columna as seccion_columna, concreto, despiece
 from ..suelo import PerfilSuelo
 from .capacidad import ParametrosSuelo, capacidad_portante, capacidad_portante_perfil
-from .dimensionamiento import dimensionar_planta, plano_presiones, presiones_suelo
+from .dimensionamiento import _redondear_arriba, dimensionar_planta, plano_presiones, presiones_suelo
 
 
 @dataclass
@@ -416,6 +416,10 @@ def disenar_zapata(
         L = round(columna.c2 + 0.30, 2)
         q_max, q_min, contacto = presiones_suelo(P, Mx, My, B, L)
         planta.update(L=L, q_max=q_max, q_min=q_min, contacto=contacto)
+
+    def crecer(B, L):  # 5 cm, con la relación L/B y L también en múltiplos de 5 cm
+        B = round(B + 0.05, 3)
+        return B, max(L, round(_redondear_arriba(B * opciones.relacion_LB, 0.05), 3))
     agrandada = False
     if opciones.ajustar_asentamiento and opciones.asentamiento_max is not None and perfil is not None:
         while True:
@@ -423,7 +427,7 @@ def disenar_zapata(
             if not asent or asent["cumple"] or max(B, L) >= 10.0 - 1e-9 or opciones.Df + min(B, L) + 0.05 > \
                     perfil.profundidad_total:
                 break
-            B, L, agrandada = round(B + 0.05, 3), round(L + 0.05 * opciones.relacion_LB, 3), True
+            (B, L), agrandada = crecer(B, L), True
     crecio_sismo = False
     while cargas.hay_sismo:
         geo = calcular_capacidad(B, L) if q_adm is None else None
@@ -431,7 +435,7 @@ def disenar_zapata(
             break
         if max(B, L) >= 10.0 - 1e-9:
             raise ValueError("No se encontró una zapata de hasta 10 m que cumpla con sismo")
-        B, L, crecio_sismo = round(B + 0.05, 3), round(L + 0.05 * opciones.relacion_LB, 3), True
+        (B, L), crecio_sismo = crecer(B, L), True
     # Si las barras de un lado no alcanzan a anclarse ni con gancho, se agranda
     # ese lado 5 cm y se repite el diseño estructural.
     crecio = False

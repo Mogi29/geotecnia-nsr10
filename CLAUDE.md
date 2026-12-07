@@ -5,7 +5,7 @@ Calculadora en Python para comprobar cálculos geotécnicos según la **NSR-10**
 **Alcance (decisión del usuario, 06/12/2026):** este repositorio se queda solo en Python, como calculadora de comprobación. El plano DXF va aquí como una descarga más, junto al PDF y el Word. Un repositorio aparte se justifica solo cuando entre otro lenguaje (web, visor 3D, complementos).
 
 - Repositorio: https://github.com/Mogi29/geotecnia-nsr10 (público, rama `main`). Antes se llamaba `Dise-o-de-zapatas-aisladas-seg-n-NSR-10-en-Python`; GitHub redirige la URL vieja.
-- Paquete instalable: `geotecnia-nsr10` (versión 1.0.0), módulo de Python `geotecnia_nsr10`.
+- Paquete instalable: `geotecnia-nsr10` (versión 1.1.0), módulo de Python `geotecnia_nsr10`.
 - Las preferencias personales del usuario están en `CLAUDE.local.md` (no se sube a GitHub).
 
 ## Cómo trabajar
@@ -71,6 +71,7 @@ geotecnia_nsr10/
     dimensionamiento.py  B x L con cargas de servicio, q_ef = q_adm - gamma_prom*Df, presiones trapezoidales
     medianeras.py        disenar_medianera (borde y esquina, viga de contrapeso), punzonamiento_excentrico
     combinada.py         disenar_combinada (dos columnas): fuerzas_seccion, diagramas, franjas transversales
+    plano.py             plano_zapata: DXF en A3 con ezdxf (extra app), modelo en metros y presentación a escala
     amarre.py            disenar_viga_amarre (A.3.6.4.2, C.15.13): fuerza axial, dimensiones, refuerzo, estribos
     diseno.py            orquestador: Cargas, Columna, Materiales, Opciones -> ResultadoZapata
   pilotes/
@@ -105,7 +106,7 @@ geotecnia_nsr10/
                          común a la zapata y al dado), cantidades
 tests/                   test_perfil, test_capacidad, test_capacidad_perfil, test_concreto, test_despiece,
                          test_diseno, test_spt, test_asentamientos, test_empujes, test_taludes, test_muros,
-                         test_pilotes, test_grupo_pilotes, test_licuacion, test_app (humo de la app: cada página y cada cuadro)
+                         test_pilotes, test_grupo_pilotes, test_licuacion, test_sismo_zapatas, test_amarre, test_plano, test_app (humo de la app: cada página y cada cuadro)
 ejemplos/                ejemplo_basico.py (q_adm dada y suelo homogéneo), ejemplo_perfil.py (perfil y zapata con NF)
 app.py                   enrutador de la app: st.navigation con los módulos agrupados por secciones
 paginas/                 inicio, zapatas, medianeras, pilotes, grupo_pilotes, asentamientos, muros, empujes, pantallas, taludes, licuacion, spt, cpt y ayuda
@@ -305,12 +306,13 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 69. Zapatas casi cuadradas: acero corto uniforme
 70. Zapata aislada con sismo
 71. Vigas de amarre
+72. Plano DXF de la zapata aislada y versión 1.1.0
 
 ## Plan acordado (06/12/2026)
 
-1. Plano DXF de la zapata aislada: planta, corte, refuerzo y cartilla.
-2. El usuario lo abre en AutoCAD y lo corrige.
-3. Sismo en zapatas y vigas de amarre (versión 1.1).
+1. Hecho: plano DXF de la zapata aislada: planta, corte, refuerzo y cartilla.
+2. **Pendiente:** el usuario lo abre en AutoCAD y lo corrige. Después, la etiqueta `v1.1.0`.
+3. Hecho: sismo en zapatas y vigas de amarre (versión 1.1).
 
 Fuera del plan hasta que haga falta de verdad: archivo de proyecto (vuelve si cansa digitar de nuevo suelo y materiales), planos de muros y dados (si el de zapata sirve), SAP2000 (si copiar las reacciones a la tabla se vuelve pesado), web y visor 3D (si se quiere para el portafolio), losas, costos, app de campo, Excel y Revit (si aparece un caso real).
 
