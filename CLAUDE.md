@@ -1,6 +1,8 @@
 # Contexto del proyecto: geotecnia-nsr10
 
-Librería en Python para el diseño geotécnico según la **NSR-10**, organizada por módulos que comparten la misma descripción del suelo, con interfaz web en Streamlit. Es un proyecto de portafolio en GitHub.
+Calculadora en Python para comprobar cálculos geotécnicos según la **NSR-10**, organizada por módulos que comparten la misma descripción del suelo, con interfaz web en Streamlit. Es un proyecto de portafolio en GitHub.
+
+**Alcance (decisión del usuario, 06/12/2026):** este repositorio se queda solo en Python, como calculadora de comprobación. Las ampliaciones (primero los planos DXF) van después y fuera de este repositorio, usando esta librería.
 
 - Repositorio: https://github.com/Mogi29/geotecnia-nsr10 (público, rama `main`). Antes se llamaba `Dise-o-de-zapatas-aisladas-seg-n-NSR-10-en-Python`; GitHub redirige la URL vieja.
 - Paquete instalable: `geotecnia-nsr10` (versión 0.1.0), módulo de Python `geotecnia_nsr10`.
@@ -295,6 +297,7 @@ Das, *Principles of Foundation Engineering*: edición SI (`1739922082.pdf`, 815 
 63. Pantallas: arcilla, agua a distinto nivel y reducción de Rowe
 64. Zapatas: estrato débil sobre uno más firme
 65. Combinada trapezoidal, y perfil de suelo en medianeras y combinadas
+66. Alcance: calculadora de comprobación, solo en Python
 
 ## Pendientes, en orden sugerido
 

@@ -9,7 +9,7 @@ import streamlit as st
 from iconos_app import icono
 
 st.title("Geotecnia NSR-10")
-st.caption("Suite de módulos de diseño geotécnico según el Reglamento Colombiano de Construcción "
+st.caption("Calculadora para comprobar cálculos geotécnicos según el Reglamento Colombiano de Construcción "
            "Sismo Resistente NSR-10, con un mismo motor de cálculo: la librería `geotecnia_nsr10`.")
 
 # (clave del ícono y de la página, título, sección, tema de ayuda, descripción, disponible)

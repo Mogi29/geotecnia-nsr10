@@ -2,7 +2,7 @@
 
 [![Pruebas](https://github.com/Mogi29/geotecnia-nsr10/actions/workflows/pruebas.yml/badge.svg)](https://github.com/Mogi29/geotecnia-nsr10/actions/workflows/pruebas.yml)
 
-Librería en Python para el **diseño geotécnico** según la **NSR-10**, con interfaz web en Streamlit. Se organiza por módulos que comparten la misma descripción del suelo: cimentaciones superficiales, asentamientos, empujes, muros, taludes, pilotes y licuación.
+Calculadora en Python para **comprobar cálculos geotécnicos** según la **NSR-10**, con interfaz web en Streamlit. Sirve para contrastar un diseño hecho a mano, en una hoja de cálculo o en otro programa: cada resultado muestra su método y su numeral, y deja una memoria de cálculo. Se organiza por módulos que comparten la misma descripción del suelo: cimentaciones superficiales, asentamientos, empujes, muros, taludes, pilotes y licuación.
 
 Módulos completos:
 
@@ -610,6 +610,10 @@ Módulos geotécnicos planeados, en orden:
 - [x] Potencial de licuación con el SPT (Youd et al., 2001; NSR-10 H.7.4)
 - [x] Licuación con el CPT (Robertson y Wride, 1998)
 - [x] Licuación: Idriss y Boulanger (2008), asentamiento y corrimiento lateral
+
+### Alcance
+
+Este repositorio se queda como calculadora de comprobación, solo en Python. Los planos, la conexión con otros programas y otras interfaces quedan fuera de él; si se hacen, serán proyectos aparte que usen esta librería. Lo que no se verifica está en [Supuestos y limitaciones](#supuestos-y-limitaciones).
 
 ## Licencia
 
