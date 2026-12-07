@@ -111,6 +111,7 @@ OPCIONES = [
     ("medianeras", "despiece", {"tipo": "Combinada"}),
     ("medianeras", "memoria", {"tipo": "Esquinera"}),
     ("medianeras", "viga", {"con_viga": False, "PD": 40.0, "PL": 20.0, "rel": 2.0}),
+    ("taludes", "memoria", {"agua": "embalse"}),
     ("taludes", "analisis", {"agua": "linea", "q": 10.0, "qf": 30.0, "sismo": True}),
     ("muros", "dimensionamiento", {"hw": 2.0, "llave": 0.5}),
     ("muros", "memoria", {"tipo": "gravedad", "hw": 1.0}),

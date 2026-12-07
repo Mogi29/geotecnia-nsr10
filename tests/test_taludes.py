@@ -244,3 +244,46 @@ def test_probabilidad_de_falla_con_phi_cero():
     assert probabilidad_falla(t, 0.3, 0, 4000, c)["pf"] == r["pf"]  # semilla fija
     with pytest.raises(ValueError):
         probabilidad_falla(t, cov_c=0, cov_phi=0)
+
+
+def _con_embalse(embalse, piezometrica=None, c=10, phi=25, gamma=18):
+    return Talud(10, 30, PerfilSuelo([Estrato(30, gamma, gamma_sat=20, c=c, phi=phi)]), embalse=embalse,
+                 piezometrica=piezometrica)
+
+
+@pytest.mark.parametrize("circulo", [Circulo(6.0, 20.0, math.hypot(6, 20)), Circulo(7.0, 18.0, 21.0)])
+def test_talud_sumergido_igual_a_seco_con_peso_sumergido(circulo):
+    seco = Talud(10, 30, PerfilSuelo([Estrato(30, 20 - 9.81, c=10, phi=25)]))
+    for embalse in (10.0, 14.0):
+        assert fs_bishop(_con_embalse(embalse), circulo, 2000) == pytest.approx(fs_bishop(seco, circulo, 2000), rel=1e-4)
+
+
+def test_embalse_parcial_phi_cero_contra_los_momentos_del_agua():
+    # el empuje del agua sobre la cara resiste: momento de la presión hidrostática respecto al centro
+    c, yw = Circulo(6.0, 20.0, math.hypot(6, 20)), 6.0
+    filas = dovelas(_con_embalse(yw, c=40, phi=0, gamma=20), c, 4000)
+    sin = dovelas(Talud(10, 30, PerfilSuelo([Estrato(30, 20, c=40)])), c, 4000)
+    M, n, t = 0.0, 20000, math.tan(math.radians(30))
+    for i in range(n):  # sobre la cara, de y = 0 a y = yw (círculo de pie: el terreno del frente no entra)
+        y = yw * (i + 0.5) / n
+        p, dy = 9.81 * (yw - y), yw / n
+        M += p * dy / t * (c.xc - y / t) + p * dy * (c.yc - y)
+    actua = [sum(d["mueve"] for d in f) * c.R for f in (filas, sin)]
+    # el círculo también sale por delante del pie, donde el agua pesa p = 9.81 yw
+    xa = filas[0]["x"] - filas[0]["b"] / 2
+    M += 9.81 * yw * (-xa) * (c.xc - xa / 2)
+    assert actua[1] - actua[0] == pytest.approx(M, rel=2e-3)
+
+
+def test_desembalse_rapido_es_mas_critico():
+    c = Circulo(6.0, 20.0, math.hypot(6, 20))
+    con = fs_bishop(_con_embalse(8.0), c)
+    sin = fs_bishop(_con_embalse(None, ((0.0, 0.0), (8 / math.tan(math.radians(30)), 8.0))), c)
+    assert sin < con
+
+
+def test_embalse_invalido():
+    with pytest.raises(ValueError):
+        _con_embalse(0.0)
+    with pytest.raises(ValueError):
+        Talud(10, 30, PerfilSuelo([Estrato(30, 18, gamma_sat=20, c=10)], nivel_freatico=12), embalse=5)

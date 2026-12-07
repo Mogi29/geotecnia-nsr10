@@ -46,14 +46,20 @@ en la superficie). En las ecuaciones anteriores:
 - en Spencer, la componente tangencial W sen a pasa a ser W sen a + E cos a, y
   el equilibrio de momentos es suma [Q cos(a - theta) + E e / R] = 0.
 
+Embalse (agua libre sobre el terreno hasta la elevación Talud.embalse): su
+presión p = gamma_w (embalse - y) es normal al terreno. En cada dovela el agua
+suma p b a W y una fuerza horizontal p b tan(pendiente) hacia adentro del talud, que
+entra en E con signo contrario y brazo e = h. Un talud del todo sumergido da el
+mismo FS que uno seco con el peso sumergido.
+
 Las funciones de dovelas y de búsqueda sirven para cualquier terreno que tenga
 los métodos de Talud (superficie, columna, suelo, carga_corona, fondo, quiebres,
 region_centros y puntos_de_paso); muros.general los usa para la estabilidad
 general del conjunto muro-terreno.
 
 Limitaciones: el nivel freático del perfil va a la altura del pie o más abajo
-(si sube dentro del talud se usa la línea piezométrica) y no hay agua libre
-sobre el terreno; sin coeficiente sísmico vertical ni
+(si sube dentro del talud se usa la línea piezométrica); con embalse y sismo no
+se incluye la presión hidrodinámica; sin coeficiente sísmico vertical ni
 exceso de presión de poros por el sismo.
 
 Referencia: Das, "Fundamentos de ingeniería geotécnica", capítulo de
@@ -79,6 +85,8 @@ class Talud:
     franja: SobrecargaFranja | None = None  # su distancia se mide desde el borde de la corona
     piezometrica: tuple[tuple[float, float], ...] | None = None  # puntos (x, y) de izquierda a derecha
 
+    embalse: float | None = None  # elevación del agua libre [m]; sin piezométrica, también la del agua en el talud
+
     def __post_init__(self):
         if not 0 <= self.kh < 1 or self.q < 0:
             raise ValueError("kh debe estar entre 0 y 1 y la sobrecarga no puede ser negativa")
@@ -102,11 +110,19 @@ class Talud:
             xs = [x for x, _ in self.piezometrica]
             if not xs or any(b <= a for a, b in zip(xs, xs[1:])):
                 raise ValueError("Los puntos de la línea piezométrica deben ir de izquierda a derecha")
-            if any(e.gamma_bajo_nf <= self.perfil.gamma_w for e in self.perfil.estratos):
-                raise ValueError("El peso saturado de los estratos debe ser mayor que el del agua")
+        if self.embalse is not None:
+            if self.embalse <= 0 or self.beta > 80:
+                raise ValueError("El embalse debe estar por encima del pie, y el talud no puede pasar de 80 grados")
+            if nf is not None:
+                raise ValueError("Con embalse no se usa el nivel freático del perfil: el agua del talud queda a su nivel")
+        if ((self.piezometrica is not None or self.embalse is not None)
+                and any(e.gamma_bajo_nf <= self.perfil.gamma_w for e in self.perfil.estratos)):
+            raise ValueError("El peso saturado de los estratos debe ser mayor que el del agua")
 
     def nivel_agua(self, x: float) -> float | None:
         """Elevación del agua en la abscisa x, sin pasar de la superficie (None si no hay)."""
+        if self.embalse is not None and (self.piezometrica is None or self.superficie(x) <= self.embalse):
+            return min(self.embalse, self.superficie(x))
         if self.piezometrica is None:
             nf = self.perfil.nivel_freatico
             return None if nf is None else min(self.H - nf, self.superficie(x))
@@ -163,6 +179,8 @@ class Talud:
         """(c, phi, u) en el punto (x, y)."""
         z = self.profundidad(y)
         e, agua = self.perfil.estrato_en(z), self.nivel_agua(x)
+        if self.embalse is not None and self.superficie(x) < self.embalse:
+            agua = self.embalse
         return e.c, e.phi, 0.0 if agua is None else self.perfil.gamma_w * max(agua - y, 0.0)
 
     def region_centros(self) -> tuple[float, float, float, float]:
@@ -226,7 +244,7 @@ def _limites(talud: Talud, c: Circulo, muestras: int = 100) -> tuple[float, floa
 
 def dovelas(talud: Talud, c: Circulo, n: int = 40) -> list[dict]:
     """Divide la masa deslizante en n dovelas de igual ancho. W incluye la
-    sobrecarga, E es la fuerza sísmica y "mueve" el momento actuante sobre R."""
+    sobrecarga y el agua libre, E es la fuerza sísmica menos la del agua libre y "mueve" el momento actuante sobre R."""
     lim = _limites(talud, c)
     if lim is None:
         raise ValueError("El círculo no corta el talud")
@@ -235,6 +253,7 @@ def dovelas(talud: Talud, c: Circulo, n: int = 40) -> list[dict]:
     if c.base(min(max(c.xc, xa), xb)) < talud.fondo - 1e-9:
         raise ValueError("El círculo pasa por debajo del perfil de suelo")
     b = (xb - xa) / n
+    embalse = getattr(talud, "embalse", None)  # ConjuntoMuro y las pantallas no lo tienen
     filas = []
     for i in range(n):
         xm = xa + (i + 0.5) * b
@@ -245,10 +264,14 @@ def dovelas(talud: Talud, c: Circulo, n: int = 40) -> list[dict]:
         w, e = talud.columna(xm, yb)
         W_suelo = w * b
         Q = talud.carga_corona(xm - b / 2, xm + b / 2)
-        W, E = W_suelo + Q, talud.kh * (W_suelo + Q)
+        A = AH = 0.0  # agua libre: fuerza vertical y horizontal
+        if embalse is not None and embalse > ys:
+            p = talud.perfil.gamma_w * (embalse - ys)
+            A, AH = p * b, p * (talud.superficie(xm + b / 2) - talud.superficie(xm - b / 2))
+        W, E = W_suelo + Q + A, talud.kh * (W_suelo + Q) - AH
         alpha = math.asin(max(-1.0, min(1.0, (xm - c.xc) / c.R)))
         mueve = (W * math.sin(alpha) + E * math.cos(alpha)
-                 - talud.kh * (W_suelo * e + Q * h) / c.R)
+                 - (talud.kh * (W_suelo * e + Q * h) - AH * h) / c.R)
         # longitud exacta del tramo de arco (b / cos alpha la subestima en las
         # dovelas muy inclinadas)
         s1 = math.asin(max(-1.0, min(1.0, (xm - b / 2 - c.xc) / c.R)))

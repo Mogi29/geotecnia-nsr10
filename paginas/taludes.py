@@ -27,7 +27,8 @@ ESTRATOS_INICIALES = pd.DataFrame([
     ["Arena densa", 10.0, 19.0, 20.0, 0.0, 34.0],
 ], columns=["Nombre", "Espesor [m]", "gamma [kN/m3]", "gamma_sat [kN/m3]", "c [kPa]", "phi [°]"])
 PIEZOMETRICA = pd.DataFrame([[0.0, 0.0], [16.0, 4.0], [30.0, 5.0]], columns=["x [m]", "y [m]"])
-AGUA = {"no": "Sin agua (profunda)", "horizontal": "Nivel freático horizontal", "linea": "Línea piezométrica"}
+AGUA = {"no": "Sin agua (profunda)", "horizontal": "Nivel freático horizontal", "linea": "Línea piezométrica",
+        "embalse": "Embalse sobre el terreno"}
 METODOS = {"bishop": "Bishop simplificado", "spencer": "Spencer", "fellenius": "Fellenius"}
 
 CUADROS = [
@@ -60,7 +61,7 @@ CONFIGURACION = [
 f = Flujo("taludes", CUADROS,
           comun={"metodo": "bishop", "fs_min": 1.5, "fs_min_sismo": 1.05, "H": 8.0, "beta": 26.57,
                  "estratos": ESTRATOS_INICIALES, "cov_c": 0.30, "cov_phi": 0.10, "n_mc": 2000},
-          etapa={"agua": "horizontal", "nf": 10.0, "piezometrica": PIEZOMETRICA, "q": 0.0, "qf": 0.0, "af": 2.0, "bf": 1.0,
+          etapa={"agua": "horizontal", "nf": 10.0, "piezometrica": PIEZOMETRICA, "y_emb": 4.0, "q": 0.0, "qf": 0.0, "af": 2.0, "bf": 1.0,
                  "sismo": False, "amax": 0.25, "relacion": 0.80})
 
 # ---------------------------------------------------------------------------
@@ -102,6 +103,10 @@ with f.cuadro:
             f.widget(st.number_input, "nf", "Profundidad bajo la corona [m] (>= H)", min_value=0.0, step=0.5,
                      help="Nivel freático horizontal, a la altura del pie o más abajo. Si sube dentro del talud, "
                           "use la línea piezométrica.")
+        elif agua == "embalse":
+            f.widget(st.number_input, "y_emb", "Nivel del embalse sobre el pie [m]", min_value=0.1, step=0.5,
+                     help="Elevación del agua libre desde el pie del talud. El agua dentro del talud queda al mismo "
+                          "nivel. Para un desembalse rápido use la línea piezométrica en otra etapa.")
         elif agua == "linea":
             st.caption("Puntos de izquierda a derecha; el pie del talud está en (0, 0). Fuera de los extremos la "
                        "línea sigue horizontal, y nunca pasa de la superficie del terreno.")
@@ -143,15 +148,15 @@ with f.cuadro:
 # ---------------------------------------------------------------------------
 # Cálculo
 # ---------------------------------------------------------------------------
-def crear_talud(tabla, H, beta, nf, kh, q, franja, linea) -> Talud:
+def crear_talud(tabla, H, beta, nf, kh, q, franja, linea, embalse) -> Talud:
     return Talud(H, beta, PerfilSuelo(estratos_desde_tabla(tabla), nivel_freatico=nf), kh, q,
-                 SobrecargaFranja(*franja) if franja else None, linea)
+                 SobrecargaFranja(*franja) if franja else None, linea, embalse)
 
 
 @st.cache_data(show_spinner="Buscando el círculo crítico...")
 def analizar(tabla: pd.DataFrame, H: float, beta: float, nf, metodo: str, kh: float, q: float,
-             franja: tuple | None, linea: tuple | None) -> dict:
-    talud = crear_talud(tabla, H, beta, nf, kh, q, franja, linea)
+             franja: tuple | None, linea: tuple | None, embalse: float | None) -> dict:
+    talud = crear_talud(tabla, H, beta, nf, kh, q, franja, linea, embalse)
     r = buscar_circulo_critico(talud, metodo)
     c = r["circulo"]
     return {"FS": r["FS"], "xc": c.xc, "yc": c.yc, "R": c.R, "limites": r["limites"],
@@ -165,6 +170,7 @@ def datos_talud(i: int | None = None) -> dict:
     if d.agua == "linea":
         linea = tuple((float(x), float(y)) for x, y in d.piezometrica.dropna().to_numpy())
     return {"tabla": d.estratos, "H": d.H, "beta": d.beta, "nf": d.nf if d.agua == "horizontal" else None, "linea": linea,
+            "embalse": d.y_emb if d.agua == "embalse" else None,
             "kh": d.amax * d.relacion if d.sismo else 0.0, "q": d.q,
             "franja": (d.qf, d.af, d.bf) if d.qf > 0 else None}
 
@@ -211,7 +217,7 @@ def dibujar(talud: Talud, r: dict | None):
     if c is not None:
         y_fondo = max(H - perfil.profundidad_total, min(c.base(x) for x in np.linspace(xa, xb, 50)) - 0.3 * H)
     y_fondo = max(y_fondo, H - perfil.profundidad_total)
-    y_tope = (max(c.yc, H) if c else H) + 0.35 * H
+    y_tope = max(c.yc if c else H, H, talud.embalse or 0) + 0.35 * H
     xs = np.linspace(x_izq, x_der, 400)
     sup = np.array([talud.superficie(x) for x in xs])
 
@@ -239,6 +245,8 @@ def dibujar(talud: Talud, r: dict | None):
         ax.plot([x1, x2], [y + 0.13 * H] * 2, color="tab:purple", lw=1, label=f"Sobrecarga {q:g} kPa")
     if talud.nivel_agua(0.0) is not None:
         ax.plot(xs, [talud.nivel_agua(x) for x in xs], color="tab:blue", ls="--", lw=1, label="Nivel freático")
+    if talud.embalse is not None:
+        ax.fill_between(xs, sup, talud.embalse, where=sup < talud.embalse, color="tab:blue", alpha=0.25, label="Embalse")
     if c is not None:
         for x in np.linspace(xa, xb, 21):
             ax.plot([x, x], [c.base(x), talud.superficie(x)], color="tab:red", lw=0.4, alpha=0.6)
@@ -278,7 +286,7 @@ def memoria() -> str:
         di, ri = f.datos(i), resultado(i)
         t, c, fs_min = crear_talud(**datos_talud(i)), Circulo(ri["xc"], ri["yc"], ri["R"]), fs_requerido(di)
         lineas += ["", f"ETAPA {i + 1}: condición {'seudoestática' if di.sismo else 'estática'}",
-                   "Agua: " + AGUA[di.agua] + {"horizontal": f" a {di.nf:g} m bajo la corona", "no": "", "linea": ", puntos "
+                   "Agua: " + AGUA[di.agua] + {"horizontal": f" a {di.nf:g} m bajo la corona", "no": "", "embalse": f", a {di.y_emb:g} m sobre el pie", "linea": ", puntos "
                                                + ", ".join(f"({x:g}, {y:g})" for x, y in t.piezometrica or ())}[di.agua],
                    f"Sobrecarga q = {di.q:g} kPa"
                    + (f"; franja de {di.qf:g} kPa, ancho {di.af:g} m, a {di.bf:g} m del borde" if di.qf > 0 else "")

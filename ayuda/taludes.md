@@ -67,11 +67,18 @@ en su propia **etapa**.
 
 #### Agua
 
-Hay dos formas de dar el agua. El **nivel freático horizontal** va a la altura del
+Hay tres formas de dar el agua. El **nivel freático horizontal** va a la altura del
 pie o más abajo. Si el agua sube dentro del talud se usa la **línea piezométrica**,
 una serie de puntos (x, y). La presión de poros es el peso unitario del agua por la
 altura vertical entre la base de la dovela y la línea, lo que es conservador cuando el
 agua fluye paralela al talud. Bajo la línea el suelo pesa su valor saturado.
+
+Con **embalse** hay agua libre sobre el terreno hasta el nivel dado, y el agua dentro del
+talud queda a ese nivel. Su presión es normal al terreno: el peso del agua se suma a las
+dovelas y la parte horizontal empuja hacia adentro del talud, así que ayuda a la
+estabilidad. Lo crítico suele ser el **desembalse rápido**, cuando baja el embalse y el
+talud sigue lleno de agua: va en otra etapa, con una línea piezométrica que siga la cara
+del talud hasta el nivel que tenía el embalse.
 
 #### Probabilidad de falla
 
@@ -98,8 +105,8 @@ menor FS.
 
 #### Limitaciones del módulo
 
-- No hay agua libre sobre el terreno (embalse) ni se calcula la red de flujo: la línea
-  piezométrica la da el usuario.
+- No se calcula la red de flujo: la línea piezométrica la da el usuario. Con embalse y
+  sismo no se incluye la presión hidrodinámica.
 - El sismo no incluye coeficiente vertical ni el exceso de presión de poros. En
   arenas sueltas saturadas se revisa aparte la licuación.
 - La sobrecarga solo actúa en la corona, no en la cara ni en el pie.
